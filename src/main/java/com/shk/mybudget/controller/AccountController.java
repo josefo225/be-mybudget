@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.shk.mybudget.dto.AccountActiveRequest;
-import com.shk.mybudget.dto.AccountCreateRequest;
-import com.shk.mybudget.dto.AccountResponse;
-import com.shk.mybudget.dto.AccountUpdateRequest;
+import com.shk.mybudget.dto.request.AccountActiveRequest;
+import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountResponse;
 import com.shk.mybudget.service.AccountService;
 
 import jakarta.validation.Valid;

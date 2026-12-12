@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.shk.mybudget.dto.CurrencyResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.service.CurrencyService;
 
 class CurrencyControllerTest {

@@ -1,4 +1,4 @@
-package com.shk.mybudget.dto;
+package com.shk.mybudget.dto.response;
 
 /**
  * A currency as the frontend shows it.

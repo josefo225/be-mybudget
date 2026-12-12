@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.shk.mybudget.dto.CurrencyResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.service.CurrencyService;
 
 @RestController

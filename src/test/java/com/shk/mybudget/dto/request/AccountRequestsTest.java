@@ -1,4 +1,4 @@
-package com.shk.mybudget.dto;
+package com.shk.mybudget.dto.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

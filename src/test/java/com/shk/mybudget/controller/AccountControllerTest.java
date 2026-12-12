@@ -24,11 +24,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.shk.mybudget.dto.AccountActiveRequest;
-import com.shk.mybudget.dto.AccountCreateRequest;
-import com.shk.mybudget.dto.AccountResponse;
-import com.shk.mybudget.dto.AccountUpdateRequest;
-import com.shk.mybudget.dto.CurrencyResponse;
+import com.shk.mybudget.dto.request.AccountActiveRequest;
+import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.entity.AccountType;
 import com.shk.mybudget.exception.ResourceNotFoundException;
 import com.shk.mybudget.service.AccountService;

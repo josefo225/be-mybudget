@@ -1,4 +1,4 @@
-package com.shk.mybudget.dto;
+package com.shk.mybudget.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -7,6 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.entity.Currency;
 
 class CurrencyMapperTest {

@@ -42,7 +42,10 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 ## Project decisions
 
 - **App name:** `mybudget`. Base package `com.shk.mybudget`, organized by layer:
-  `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/`, `exception/`.
+  `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/request/`,
+  `dto/response/`, `mapper/`, `exception/`.
+- **Ports (local):** the mybudget API runs on `8082`; `8081` is reserved for the future
+  `auth-server`.
 - **Language:** everything in code is English (names, comments, SQL, messages).
 - **API:** versioned under `/api/v1/...`, thin controllers, business logic in services,
   errors as RFC 9457 Problem Details, pagination with `Pageable`.
@@ -151,10 +154,10 @@ For a resource `Foo`:
   for **all rows of the page at once**, returning an interface projection
   (`repository/FooSomething.java`). Never one query per row.
 
-### DTOs and mapper (`dto/`)
+### DTOs (`dto/request/`, `dto/response/`) and mapper (`mapper/`)
 
-- Records: `FooCreateRequest`, `FooUpdateRequest`, `FooResponse`, plus one small request per
-  single-field action (e.g. `FooActiveRequest`).
+- Records: `FooCreateRequest`, `FooUpdateRequest` and one small request per single-field
+  action (e.g. `FooActiveRequest`) in `dto/request/`; `FooResponse` in `dto/response/`.
 - Bean Validation on requests (`@NotBlank`, `@NotNull`, `@Size` matching the column length).
 - Update and action requests carry `@NotNull Long version`.
 - Fields fixed after creation (e.g. currency) are only in the create request.
@@ -162,7 +165,7 @@ For a resource `Foo`:
   (`bank = bank == null || bank.isBlank() ? null : bank;`), tested in `FooRequestsTest`.
 - References in requests use a natural key when there is one (`currencyCode`); responses
   embed the related object (`CurrencyResponse currency`), not only its id or code.
-- Mapper: MapStruct interface `FooMapper` in `dto/`, `toResponse`, `toEntity(CreateRequest)`
+- Mapper: MapStruct interface `FooMapper` in `mapper/`, `toResponse`, `toEntity(CreateRequest)`
   and `update(UpdateRequest, @MappingTarget Foo)`. Explicitly `ignore` id, userId, relations,
   `active` and `version` on `toEntity`/`update`; the request's version is never copied.
   Reuse other mappers with `uses = ...` and `injectionStrategy = InjectionStrategy.CONSTRUCTOR`.

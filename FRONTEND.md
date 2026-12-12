@@ -6,9 +6,9 @@ as backend features are built.
 
 ## API basics
 
-- Base URL: `http://localhost:8081/api/v1/...` (local). Endpoints are listed in
+- Base URL: `http://localhost:8082/api/v1/...` (local). Endpoints are listed in
   [Endpoints](#endpoints) as features are built; Swagger UI is at
-  `http://localhost:8081/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`).
+  `http://localhost:8082/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`).
 - CORS allows: `http://localhost:5173` (Vite dev server), `capacitor://localhost`,
   `https://localhost`, `http://localhost`.
 - **No authentication yet.** The backend uses one hardcoded user. Login (JWT + rotating
