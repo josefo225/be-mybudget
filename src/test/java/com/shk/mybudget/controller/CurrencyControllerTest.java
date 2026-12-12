@@ -10,7 +10,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.shk.mybudget.dto.CurrencyResponse;
 import com.shk.mybudget.service.CurrencyService;
@@ -21,7 +20,7 @@ class CurrencyControllerTest {
 	void listReturnsCurrencies() throws Exception {
 		CurrencyService service = mock(CurrencyService.class);
 		when(service.list()).thenReturn(List.of(new CurrencyResponse("USD", "US dollar", "$")));
-		MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new CurrencyController(service)).build();
+		MockMvc mockMvc = ControllerTestSupport.mockMvc(new CurrencyController(service));
 
 		mockMvc.perform(get("/api/v1/currencies"))
 				.andExpect(status().isOk())

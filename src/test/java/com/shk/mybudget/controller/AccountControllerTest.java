@@ -21,10 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.shk.mybudget.dto.AccountActiveRequest;
 import com.shk.mybudget.dto.AccountCreateRequest;
@@ -32,6 +30,7 @@ import com.shk.mybudget.dto.AccountResponse;
 import com.shk.mybudget.dto.AccountUpdateRequest;
 import com.shk.mybudget.dto.CurrencyResponse;
 import com.shk.mybudget.entity.AccountType;
+import com.shk.mybudget.exception.ResourceNotFoundException;
 import com.shk.mybudget.service.AccountService;
 
 class AccountControllerTest {
@@ -46,9 +45,7 @@ class AccountControllerTest {
 	@BeforeEach
 	void setUp() {
 		service = mock(AccountService.class);
-		mockMvc = MockMvcBuilders.standaloneSetup(new AccountController(service))
-				.setCustomArgumentResolvers(new PageableHandlerMethodArgumentResolver())
-				.build();
+		mockMvc = ControllerTestSupport.mockMvc(new AccountController(service));
 	}
 
 	@Test
@@ -59,7 +56,7 @@ class AccountControllerTest {
 		mockMvc.perform(get("/api/v1/accounts"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.content[0].id").value(1))
-				.andExpect(jsonPath("$.content[0].balance").value(100.50))
+				.andExpect(jsonPath("$.content[0].balance").value("100.50"))
 				.andExpect(jsonPath("$.page.totalElements").value(1));
 	}
 
@@ -104,9 +101,25 @@ class AccountControllerTest {
 				.content("""
 						{"name": "", "currencyCode": "US", "accountType": null}
 						"""))
-				.andExpect(status().isBadRequest());
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("request.validation"))
+				.andExpect(jsonPath("$.errors.name.code").value("NotBlank"))
+				.andExpect(jsonPath("$.errors.currencyCode.code").value("Size"))
+				.andExpect(jsonPath("$.errors.currencyCode.args.min").value(3))
+				.andExpect(jsonPath("$.errors.accountType.code").value("NotNull"));
 
 		verify(service, never()).create(any());
+	}
+
+	@Test
+	void getUnknownAccountReturns404ProblemDetail() throws Exception {
+		when(service.get(9L, true)).thenThrow(new ResourceNotFoundException("Account", 9L));
+
+		mockMvc.perform(get("/api/v1/accounts/9"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.detail").value("Account with id 9 was not found"))
+				.andExpect(jsonPath("$.code").value("account.notFound"))
+				.andExpect(jsonPath("$.args.id").value(9));
 	}
 
 	@Test
@@ -129,7 +142,9 @@ class AccountControllerTest {
 				.content("""
 						{"name": "Savings", "accountType": "BANK"}
 						"""))
-				.andExpect(status().isBadRequest());
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.version.code").value("NotNull"))
+				.andExpect(jsonPath("$.errors.version.message").value("must not be null"));
 
 		verify(service, never()).update(eq(1L), any());
 	}

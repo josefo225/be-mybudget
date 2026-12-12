@@ -32,6 +32,9 @@ import com.shk.mybudget.repository.CurrencyRepository;
 @Transactional(readOnly = true)
 public class AccountService {
 
+	/** Balance of an account without transactions, with the same scale as NUMERIC(19,4). */
+	static final BigDecimal ZERO_BALANCE = BigDecimal.ZERO.setScale(4);
+
 	private final AccountRepository accountRepository;
 	private final CurrencyRepository currencyRepository;
 	private final AccountMapper accountMapper;
@@ -64,13 +67,14 @@ public class AccountService {
 	@Transactional
 	public AccountResponse create(AccountCreateRequest request) {
 		Currency currency = currencyRepository.findByCode(request.currencyCode())
-				.orElseThrow(() -> new BusinessRuleException("Unknown currency: " + request.currencyCode()));
+				.orElseThrow(() -> new BusinessRuleException("currency.unknown",
+						"Unknown currency: " + request.currencyCode(), Map.of("currencyCode", request.currencyCode())));
 		Account account = accountMapper.toEntity(request);
 		account.setUserId(currentUser.id());
 		account.setCurrency(currency);
 		account.setActive(true);
 		// A new account has no transactions yet.
-		return accountMapper.toResponse(accountRepository.save(account), BigDecimal.ZERO);
+		return accountMapper.toResponse(accountRepository.save(account), ZERO_BALANCE);
 	}
 
 	@Transactional
@@ -117,6 +121,6 @@ public class AccountService {
 	}
 
 	private AccountResponse toResponse(Account account, Map<Long, BigDecimal> balances) {
-		return accountMapper.toResponse(account, balances.getOrDefault(account.getId(), BigDecimal.ZERO));
+		return accountMapper.toResponse(account, balances.getOrDefault(account.getId(), ZERO_BALANCE));
 	}
 }

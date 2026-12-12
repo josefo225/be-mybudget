@@ -14,9 +14,18 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       and `version` columns, budget and recurring transaction tables, no triggers.
       Add `compose.yaml` to run PostgreSQL locally in Docker.
 - [x] **Accounts:** CRUD, with the balance derived from transactions.
+- [~] **Review fixes:** error handling (error `code`s for multi-language messages, 400 with field
+      `errors`, unknown sort → 400, unexpected error → 500 logged,
+      constraint violation → 409, English messages), controller tests with the real JSON and
+      exception handler, consistent zero balance, blank `bank` → `null`, PostgreSQL bound to
+      localhost, doc fixes.
 - [ ] **Categories:** CRUD, hierarchy (parent/child).
+- [ ] **Configuration:** let each user see and set their settings, starting with the base
+      currency (needed by transactions and budgets). To decide: keep `configuration` as
+      name/value pairs or switch to a typed `user_settings` table.
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
-      Initial balance of an account as an `INITIAL` transaction.
+      Initial balance of an account as an `INITIAL` transaction. When the account's currency
+      is the base currency, the backend sets `exchangeRate` to 1 (the client doesn't send it).
 - [ ] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
 - [ ] **Budgets:** a user can have several budgets, each with a unique name, a period
       (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
@@ -26,6 +35,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       spent, and conversion to the budget's currency with each transaction's exchange rate.
 - [ ] **Recurring transactions:** rules that create `PROJECTED` transactions. The rule has no
       exchange rate: it is an input parameter when a transaction from the rule is saved.
+      To decide: whether a rule can create transfers (e.g. a monthly card payment); today the
+      rule has a single account.
 - [ ] **Reports:** summaries by period, category and account.
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
 - [ ] **Auth server:** simple login, JWT + rotating refresh token, own `auth` schema and script.

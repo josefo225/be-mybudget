@@ -48,7 +48,15 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   errors as RFC 9457 Problem Details, pagination with `Pageable`.
 - **Errors:** `ResourceNotFoundException` → 404 (also when the resource belongs to another
   user), `BusinessRuleException` → 422, optimistic lock conflict → 409. Reuse these; don't
-  create new exception types unless a new status is needed.
+  create new exception types unless a new status is needed. `GlobalExceptionHandler` also
+  maps: invalid body → 400 with `errors`, unknown `sort` property → 400, database constraint
+  violation → 409 (a safety net: services check unique names first and return 422), any
+  other exception → 500 (logged).
+- **Error codes (multi-language):** the backend writes English only (fixed locale). Every
+  error response carries a stable `code` (e.g. `currency.unknown`) and `args` for the
+  variable parts; field errors carry the constraint code (`NotBlank`, `Size`) and its limits.
+  The frontend translates by code. Every new code goes into the table in
+  [FRONTEND.md](FRONTEND.md#error-codes-and-translation).
 - **Mapping and docs:** DTOs are mapped to/from entities with MapStruct. OpenAPI/Swagger UI
   comes from springdoc.
 - **Money:** `BigDecimal` / `NUMERIC(19,4)` with a currency code. Never `float` or `double`.
@@ -62,9 +70,9 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   display them.
 - **Categories:** hierarchical (parent/child) and with no income/expense kind: any category
   can be used for both `INFLOW` and `OUTFLOW` transactions.
-- **Statuses:** `PROJECTED` (planned, not happened yet), `PENDING` (happened, not yet in the
-  bank), `RECONCILED` (confirmed against the bank statement). The backend blocks
-  deleting `RECONCILED` transactions. INITIAL for the initial balance of the account.
+- **Statuses:** `INITIAL` (the account's initial balance), `PROJECTED` (planned, not happened
+  yet), `PENDING` (happened, not yet in the bank), `RECONCILED` (confirmed against the bank
+  statement). The backend blocks deleting `RECONCILED` transactions.
 - **Balances:** never stored; always derived as inflows − outflows, the same formula for every
   account type. There is a single `balance`: by default it includes every status;
   with `includeProjected=false` it leaves out `PROJECTED` transactions.
@@ -88,8 +96,9 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   database seems necessary, ask the user first.
 - **Ownership:** `user_id UUID` is on `account`, `category`, `budget` and `configuration`. Each
   user has their own accounts, categories, budgets and settings (configuration name is unique
-  per user). Transactions and transfers belong to the user through
-  their account and have no `user_id` column.
+  per user). Tables without `user_id` belong to the user through their parent: transactions,
+  transfers and recurring transactions through their account, budget categories through
+  their budget.
 - **Security:** none for now. The API is called directly. The current user comes from a
   single `CurrentUser` component that returns a hardcoded temporary UUID. When security is
   added, only that component changes. Do not expose the API publicly in this state.
@@ -149,6 +158,8 @@ For a resource `Foo`:
 - Bean Validation on requests (`@NotBlank`, `@NotNull`, `@Size` matching the column length).
 - Update and action requests carry `@NotNull Long version`.
 - Fields fixed after creation (e.g. currency) are only in the create request.
+- Optional text fields: blank becomes `null` in the request record's compact constructor
+  (`bank = bank == null || bank.isBlank() ? null : bank;`), tested in `FooRequestsTest`.
 - References in requests use a natural key when there is one (`currencyCode`); responses
   embed the related object (`CurrencyResponse currency`), not only its id or code.
 - Mapper: MapStruct interface `FooMapper` in `dto/`, `toResponse`, `toEntity(CreateRequest)`
@@ -163,14 +174,19 @@ For a resource `Foo`:
   Constructor injection.
 - User from `CurrentUser`; a missing or other user's resource →
   `ResourceNotFoundException("Foo", id)` (404).
-- Invalid references or broken business rules → `BusinessRuleException` (422).
+- Invalid references or broken business rules →
+  `new BusinessRuleException("<resource>.<problem>", "<English message>", Map.of(<args>))`
+  (422), e.g. `currency.unknown` with `currencyCode`. Unique values
+  (e.g. names) are checked with an `exists...` query before saving, so the user gets a clear
+  422; the database constraint stays as the safety net (409).
 - `create`: map, set `userId`, relations and `active = true`, `save`.
 - `update` and actions: load with the user, **check the version explicitly**
   (`if (entity.getVersion() != request.version()) throw new
   ObjectOptimisticLockingFailureException(Foo.class, id)` → 409), apply changes, then
   `saveAndFlush` so the response carries the new version.
 - `list(filters..., Pageable)` returns `Page<FooResponse>`; computed values are fetched once
-  for the page and merged (default when missing, e.g. `BigDecimal.ZERO`).
+  for the page and merged (default when missing, with the column's scale, e.g.
+  `BigDecimal.ZERO.setScale(4)` for money).
 
 ### Controller (`controller/FooController.java`)
 
@@ -193,9 +209,10 @@ For a resource `Foo`:
   `@InjectMocks` service; `lenient()` for the shared `CurrentUser` stub. Cover list (with and
   without filters, empty page), get (found / not found), create (ok / invalid reference),
   update and actions (ok / stale version → conflict, nothing saved).
-- `FooControllerTest`: `MockMvcBuilders.standaloneSetup` with a mocked service and
-  `PageableHandlerMethodArgumentResolver`; check status codes, JSON fields, defaults of the
-  query params and `400` on invalid bodies.
+- `FooControllerTest`: `ControllerTestSupport.mockMvc(new FooController(service))` with a
+  mocked service (standalone MockMvc with the real `JacksonConfig`, `GlobalExceptionHandler`
+  and `Pageable` support); check status codes, JSON fields (money as strings), defaults of
+  the query params, `400` with `errors` on invalid bodies, and one mapped exception (e.g. 404).
 - `FooMapperTest`: `new FooMapperImpl(mockedOtherMapper)` (or `Mappers.getMapper` when it
   uses no other mapper); check mapped fields and that ignored fields are never copied.
 
@@ -205,7 +222,8 @@ For a resource `Foo`:
 2. Run the app against the Docker database (`./gradlew bootRun`): it must start
    (`ddl-auto=validate` checks the mapping). Call every endpoint, including the error cases
    (404, 409, 422, 400). Delete any test data afterwards.
-3. Update [FRONTEND.md](FRONTEND.md): endpoints, request/response shapes and UI rules.
+3. Update [FRONTEND.md](FRONTEND.md): endpoints, request/response shapes, UI rules, and
+   every new error code (and any new field rule code) in the error codes tables.
 4. Add the new endpoints to the Postman collection
    (`postman/mybudget.postman_collection.json`, one folder per resource, URLs with
    `{{baseUrl}}`) and to `postman/curl.md`.

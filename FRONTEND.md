@@ -8,20 +8,78 @@ as backend features are built.
 
 - Base URL: `http://localhost:8081/api/v1/...` (local). Endpoints are listed in
   [Endpoints](#endpoints) as features are built; Swagger UI is at
-  `http://localhost:8081/swagger-ui.html`.
+  `http://localhost:8081/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`).
 - CORS allows: `http://localhost:5173` (Vite dev server), `capacitor://localhost`,
   `https://localhost`, `http://localhost`.
 - **No authentication yet.** The backend uses one hardcoded user. Login (JWT + rotating
   refresh token) will come with the future `auth-server`; plan for adding an
   `Authorization` header later.
 - JSON field names are camelCase (e.g. `exchangeRate`, `createdAt`).
-- **Errors** follow RFC 9457 Problem Details (`application/problem+json` with `type`,
-  `title`, `status`, `detail`). Statuses to handle:
+- **Errors** follow RFC 9457 Problem Details (`application/problem+json`) with a `code` to
+  translate: see [Error codes and translation](#error-codes-and-translation). Statuses:
+  - `400` — invalid request (invalid body with field `errors`, unknown `sort`, malformed JSON).
   - `404` — not found (also when the resource belongs to another user).
-  - `409` — optimistic lock conflict: someone else changed the data (see *Updates*).
-  - `422` — business rule broken; show `detail` to the user.
+  - `409` — conflict: someone else changed the data (see *Updates*), or the request
+    conflicts with existing data. Reload and let the user retry.
+  - `422` — business rule broken (e.g. a duplicate name).
+  - `500` — unexpected server error.
 - **Pagination** uses Spring `Pageable`: query params `page` (from 0), `size` (default 20,
   max 100) and `sort` (e.g. `sort=date,desc`).
+
+## Error codes and translation
+
+The backend only writes English. **The frontend translates every message shown to the user**,
+using the `code` of the error (never by parsing the English text):
+
+```json
+{ "status": 422, "title": "Unprocessable Content", "detail": "Unknown currency: EUR",
+  "code": "currency.unknown", "args": { "currencyCode": "EUR" } }
+```
+
+- `code` — stable key to look up in the frontend's language files.
+- `args` — values to insert in the translated message (only when the message has them).
+- `detail` — English text; use it only as a fallback for a code the frontend doesn't know
+  yet (and log that code).
+
+Validation errors (`request.validation`) list each invalid field with the rule that failed
+and its limits, to show next to the field:
+
+```json
+{ "status": 400, "code": "request.validation",
+  "errors": {
+    "name":         { "code": "NotBlank", "message": "must not be blank" },
+    "currencyCode": { "code": "Size", "message": "size must be between 3 and 3",
+                      "args": { "min": 3, "max": 3 } } } }
+```
+
+**Error codes**
+
+| Code | Status | `args` | Meaning |
+|---|---|---|---|
+| `request.validation` | 400 | — | Invalid body; see `errors` |
+| `request.invalidSort` | 400 | `property` | Unknown `sort` property |
+| `request.invalid` | 4xx | — | Any other invalid request (malformed JSON, unknown enum value, wrong parameter type, method not allowed, unknown path) |
+| `account.notFound` | 404 | `id` | Account doesn't exist or belongs to another user |
+| `currency.unknown` | 422 | `currencyCode` | Unknown currency code |
+| `conflict.version` | 409 | — | Changed by someone else; reload and retry |
+| `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
+| `server.error` | 500 | — | Unexpected error |
+
+Not-found codes always follow `<resource>.notFound` with `args.id`.
+
+**Field rule codes** (in `errors`)
+
+| Code | `args` | Meaning |
+|---|---|---|
+| `NotBlank` | — | Required text, can't be empty |
+| `NotNull` | — | Required value |
+| `Size` | `min`, `max` | Text length between `min` and `max` |
+
+**What is never translated:** user data (account, category and budget names, descriptions,
+bank names). Currency names can be shown in the user's language with
+`Intl.DisplayNames(locale, { type: 'currency' }).of(code)`; the `name` from the API is the
+English fallback. Formatting amounts and dates for the user's locale is display, not
+calculation (allowed).
 
 ## Creating and updating
 
@@ -49,14 +107,15 @@ necessary and approved by the project owner.
   can share a symbol (USD and MXN are both `$`), so show the code where it could be ambiguous.
 - Each transaction amount is in its account's currency, plus the `exchangeRate` to the
   user's base currency. The base currency is a user setting (default `USD`).
-- Available currencies: `CRC`, `USD`, `MXN`.
+- Available currencies come from `GET /currencies` (never hardcode the list).
 - A transaction's `date` is date-only (`YYYY-MM-DD`), no time and no time zone: don't convert
   it with `new Date()` (it shifts days by time zone). Timestamps (`createdAt`, `updatedAt`)
   are UTC.
 
 ## Domain rules that affect the UI
 
-- **Accounts:** types `BANK`, `CREDIT_CARD`, `CASH`. `bank` is optional (cash has none).
+- **Accounts:** types `BANK`, `CREDIT_CARD`, `CASH`. `bank` is optional (cash has none);
+  a blank `bank` is saved as `null`.
   Accounts are closed with `active = false`, not deleted.
 - **Transactions:** `amount` is **always positive**; `type` is `INFLOW` (money in) or `OUTFLOW`
   (money out). The UI decides signs and colors.
