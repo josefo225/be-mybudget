@@ -5,8 +5,10 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost:8081/api/v1" },
-    { "key": "accountId", "value": "1" }
+    { "key": "baseUrl", "value": "http://localhost:8082/api/v1" },
+    { "key": "accountId", "value": "1" },
+    { "key": "categoryId", "value": "1" },
+    { "key": "parentCategoryId", "value": "1" }
   ],
   "item": [
     {
@@ -33,11 +35,12 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/accounts?active=true&includeProjected=true&page=0&size=20&sort=name,asc",
+              "raw": "{{baseUrl}}/accounts?active=true&name=sav&includeProjected=true&page=0&size=20&sort=name,asc",
               "host": ["{{baseUrl}}"],
               "path": ["accounts"],
               "query": [
                 { "key": "active", "value": "true", "description": "Optional: true = open, false = closed, none = all", "disabled": true },
+                { "key": "name", "value": "sav", "description": "Optional: part of the name, ignoring case and accents", "disabled": true },
                 { "key": "includeProjected", "value": "true", "description": "Default true; false leaves out PROJECTED transactions", "disabled": true },
                 { "key": "page", "value": "0", "description": "From 0", "disabled": true },
                 { "key": "size", "value": "20", "description": "Default 20, max 100", "disabled": true },
@@ -128,6 +131,128 @@
               "host": ["{{baseUrl}}"],
               "path": ["accounts", "{{accountId}}", "active"]
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Categories",
+      "item": [
+        {
+          "name": "Category tree",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/categories?active=true&name=room",
+              "host": ["{{baseUrl}}"],
+              "path": ["categories"],
+              "query": [
+                { "key": "active", "value": "true", "description": "Optional: true = open, false = closed, none = all", "disabled": true },
+                { "key": "name", "value": "room", "description": "Optional: part of the name, ignoring case and accents; matches come with their ancestors", "disabled": true }
+              ]
+            },
+            "description": "The whole tree (not paged): roots with nested children, each level sorted by name."
+          }
+        },
+        {
+          "name": "Get category",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["categories", "{{categoryId}}"]
+            }
+          }
+        },
+        {
+          "name": "Create root category",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Food\",\n  \"description\": \"Meals and groceries\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": ["{{baseUrl}}"],
+              "path": ["categories"]
+            },
+            "description": "description is optional. A duplicate name at the same level returns 422 category.nameTaken."
+          }
+        },
+        {
+          "name": "Create child category",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Groceries\",\n  \"parentId\": {{parentCategoryId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/categories",
+              "host": ["{{baseUrl}}"],
+              "path": ["categories"]
+            },
+            "description": "The parent must exist and be open (422 category.parentUnknown / category.parentInactive)."
+          }
+        },
+        {
+          "name": "Update category",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Supermarket\",\n  \"description\": null,\n  \"parentId\": {{parentCategoryId}},\n  \"version\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["categories", "{{categoryId}}"]
+            },
+            "description": "Send all fields and the version you loaded. Changing parentId moves the category; null makes it a root. Moving under itself or a descendant returns 422 category.parentCycle. A stale version returns 409."
+          }
+        },
+        {
+          "name": "Close category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false,\n  \"version\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["categories", "{{categoryId}}", "active"]
+            },
+            "description": "Also closes all its descendants."
+          }
+        },
+        {
+          "name": "Reopen category",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true,\n  \"version\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/categories/{{categoryId}}/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["categories", "{{categoryId}}", "active"]
+            },
+            "description": "Reopens only this category; its parent must be open (422 category.parentInactive)."
           }
         }
       ]

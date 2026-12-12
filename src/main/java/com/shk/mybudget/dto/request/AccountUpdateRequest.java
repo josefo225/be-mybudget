@@ -1,4 +1,4 @@
-package com.shk.mybudget.dto;
+package com.shk.mybudget.dto.request;
 
 import com.shk.mybudget.entity.AccountType;
 

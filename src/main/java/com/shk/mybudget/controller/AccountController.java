@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.shk.mybudget.dto.AccountActiveRequest;
-import com.shk.mybudget.dto.AccountCreateRequest;
-import com.shk.mybudget.dto.AccountResponse;
-import com.shk.mybudget.dto.AccountUpdateRequest;
+import com.shk.mybudget.dto.request.AccountActiveRequest;
+import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountResponse;
 import com.shk.mybudget.service.AccountService;
 
 import jakarta.validation.Valid;
@@ -35,9 +35,10 @@ public class AccountController {
 
 	@GetMapping
 	PagedModel<AccountResponse> list(@RequestParam(required = false) Boolean active,
+			@RequestParam(required = false) String name,
 			@RequestParam(defaultValue = "true") boolean includeProjected,
 			@SortDefault(sort = "name") Pageable pageable) {
-		return new PagedModel<>(accountService.list(active, includeProjected, pageable));
+		return new PagedModel<>(accountService.list(active, name, includeProjected, pageable));
 	}
 
 	@GetMapping("/{id}")

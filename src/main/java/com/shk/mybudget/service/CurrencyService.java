@@ -6,8 +6,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.shk.mybudget.dto.CurrencyMapper;
-import com.shk.mybudget.dto.CurrencyResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
+import com.shk.mybudget.mapper.CurrencyMapper;
 import com.shk.mybudget.repository.CurrencyRepository;
 
 @Service

@@ -1,4 +1,4 @@
-package com.shk.mybudget.dto;
+package com.shk.mybudget.mapper;
 
 import java.math.BigDecimal;
 
@@ -7,6 +7,9 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 
+import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountResponse;
 import com.shk.mybudget.entity.Account;
 
 @Mapper(uses = CurrencyMapper.class, injectionStrategy = InjectionStrategy.CONSTRUCTOR)

@@ -24,11 +24,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import com.shk.mybudget.dto.AccountActiveRequest;
-import com.shk.mybudget.dto.AccountCreateRequest;
-import com.shk.mybudget.dto.AccountResponse;
-import com.shk.mybudget.dto.AccountUpdateRequest;
-import com.shk.mybudget.dto.CurrencyResponse;
+import com.shk.mybudget.dto.request.AccountActiveRequest;
+import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.entity.AccountType;
 import com.shk.mybudget.exception.ResourceNotFoundException;
 import com.shk.mybudget.service.AccountService;
@@ -51,7 +51,7 @@ class AccountControllerTest {
 	@Test
 	void listDefaultsToAllAccountsIncludingProjectedSortedByName() throws Exception {
 		PageRequest expected = PageRequest.of(0, 20, Sort.by("name"));
-		when(service.list(null, true, expected)).thenReturn(new PageImpl<>(List.of(RESPONSE), expected, 1));
+		when(service.list(null, null, true, expected)).thenReturn(new PageImpl<>(List.of(RESPONSE), expected, 1));
 
 		mockMvc.perform(get("/api/v1/accounts"))
 				.andExpect(status().isOk())
@@ -63,12 +63,13 @@ class AccountControllerTest {
 	@Test
 	void listPassesFilters() throws Exception {
 		PageRequest expected = PageRequest.of(0, 20, Sort.by("name"));
-		when(service.list(false, false, expected)).thenReturn(new PageImpl<>(List.of(), expected, 0));
+		when(service.list(false, "sav", false, expected)).thenReturn(new PageImpl<>(List.of(), expected, 0));
 
-		mockMvc.perform(get("/api/v1/accounts").param("active", "false").param("includeProjected", "false"))
+		mockMvc.perform(get("/api/v1/accounts").param("active", "false").param("name", "sav")
+				.param("includeProjected", "false"))
 				.andExpect(status().isOk());
 
-		verify(service).list(false, false, expected);
+		verify(service).list(false, "sav", false, expected);
 	}
 
 	@Test

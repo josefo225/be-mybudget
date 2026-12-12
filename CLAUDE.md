@@ -42,7 +42,10 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 ## Project decisions
 
 - **App name:** `mybudget`. Base package `com.shk.mybudget`, organized by layer:
-  `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/`, `exception/`.
+  `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/request/`,
+  `dto/response/`, `mapper/`, `exception/`.
+- **Ports (local):** the mybudget API runs on `8082`; `8081` is reserved for the future
+  `auth-server`.
 - **Language:** everything in code is English (names, comments, SQL, messages).
 - **API:** versioned under `/api/v1/...`, thin controllers, business logic in services,
   errors as RFC 9457 Problem Details, pagination with `Pageable`.
@@ -69,7 +72,15 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   `OUTFLOW` (money out). Never use signed amounts or CREDIT/DEBIT names. The UI decides how to
   display them.
 - **Categories:** hierarchical (parent/child) and with no income/expense kind: any category
-  can be used for both `INFLOW` and `OUTFLOW` transactions.
+  can be used for both `INFLOW` and `OUTFLOW` transactions. The tree is at most
+  `mybudget.category.max-depth` levels deep (4; a root is level 1; a moved category takes its
+  subtree with it). A user's categories are few, so the service loads them all in one query
+  and checks the tree rules in memory: the parent (when given) must be open, no cycles when
+  moving, depth limit, names unique among siblings (closed ones included). Closing a category
+  closes its descendants; reopening reopens only that category and requires an open parent.
+  `GET /categories` returns the whole tree, **not paged** (approved exception to the
+  pagination rule); its filters (`active`, `name`) choose matches, and each match comes with
+  all its ancestors.
 - **Statuses:** `INITIAL` (the account's initial balance), `PROJECTED` (planned, not happened
   yet), `PENDING` (happened, not yet in the bank), `RECONCILED` (confirmed against the bank
   statement). The backend blocks deleting `RECONCILED` transactions.
@@ -90,10 +101,16 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   lives in one script, `sql/script.sql`, edited in place. Hibernate runs with
   `ddl-auto=validate`. Same server and same database as the future `auth` schema, with a
   single database user. Locally, PostgreSQL runs in Docker via `compose.yaml`.
+  `compose.yaml` runs the script **only when the data volume is empty**, so a change to
+  `script.sql` never reaches an existing database: give the same change as a one-off SQL
+  command (`docker compose exec postgres psql -U mybudget -d mybudget -c "..."`) and put it
+  in the PR description, or recreate the volume with `docker compose down -v` (deletes all
+  local data). Otherwise `bootRun` fails on `ddl-auto=validate`.
 - **No logic in the database.** All business rules live in the backend. The database only
   stores data: tables, primary keys, foreign keys, `NOT NULL`, unique constraints, indexes and
   enum types for fixed value sets. No triggers, functions or business `CHECK`s. If logic in the
-  database seems necessary, ask the user first.
+  database seems necessary, ask the user first. The only extension is PostgreSQL's
+  `unaccent` (in `public`), used only by name searches.
 - **Ownership:** `user_id UUID` is on `account`, `category`, `budget` and `configuration`. Each
   user has their own accounts, categories, budgets and settings (configuration name is unique
   per user). Tables without `user_id` belong to the user through their parent: transactions,
@@ -142,19 +159,25 @@ For a resource `Foo`:
 ### Repository (`repository/FooRepository.java`)
 
 - `extends JpaRepository<Foo, Long>`, derived query methods.
-- User-owned data is **always** queried with the user: `findByIdAndUserId`,
-  `findByUserId(UUID, Pageable)`, optional filters as extra derived methods
-  (`findByUserIdAndActive`).
+- User-owned data is **always** queried with the user: `findByIdAndUserId`, and the list as
+  one `default Page<Foo> search(UUID userId, <filters>..., Pageable)` method that builds a
+  Specification (`extends JpaSpecificationExecutor<Foo>`) with the user plus each non-null
+  filter (see `AccountRepository.search`). Every list has an optional `name` filter: part of
+  the name, ignoring case and accents
+  (`unaccent(lower(name)) LIKE unaccent(lower('%' || name || '%'))` with
+  `cb.function("unaccent", String.class, ...)`). A Specification keeps unknown `sort`
+  properties a 400; a JPQL `@Query` would turn them into a 500.
 - Relations included in every response are loaded in the same query with
-  `@EntityGraph(attributePaths = "...")` (no N+1).
+  `@EntityGraph(attributePaths = "...")` (no N+1); for the list, on an overridden
+  `findAll(Specification<Foo>, Pageable)`.
 - Computed values (sums, balances) use a native query (schema-qualified, `mybudget.table`)
   for **all rows of the page at once**, returning an interface projection
   (`repository/FooSomething.java`). Never one query per row.
 
-### DTOs and mapper (`dto/`)
+### DTOs (`dto/request/`, `dto/response/`) and mapper (`mapper/`)
 
-- Records: `FooCreateRequest`, `FooUpdateRequest`, `FooResponse`, plus one small request per
-  single-field action (e.g. `FooActiveRequest`).
+- Records: `FooCreateRequest`, `FooUpdateRequest` and one small request per single-field
+  action (e.g. `FooActiveRequest`) in `dto/request/`; `FooResponse` in `dto/response/`.
 - Bean Validation on requests (`@NotBlank`, `@NotNull`, `@Size` matching the column length).
 - Update and action requests carry `@NotNull Long version`.
 - Fields fixed after creation (e.g. currency) are only in the create request.
@@ -162,7 +185,7 @@ For a resource `Foo`:
   (`bank = bank == null || bank.isBlank() ? null : bank;`), tested in `FooRequestsTest`.
 - References in requests use a natural key when there is one (`currencyCode`); responses
   embed the related object (`CurrencyResponse currency`), not only its id or code.
-- Mapper: MapStruct interface `FooMapper` in `dto/`, `toResponse`, `toEntity(CreateRequest)`
+- Mapper: MapStruct interface `FooMapper` in `mapper/`, `toResponse`, `toEntity(CreateRequest)`
   and `update(UpdateRequest, @MappingTarget Foo)`. Explicitly `ignore` id, userId, relations,
   `active` and `version` on `toEntity`/`update`; the request's version is never copied.
   Reuse other mappers with `uses = ...` and `injectionStrategy = InjectionStrategy.CONSTRUCTOR`.
@@ -184,7 +207,8 @@ For a resource `Foo`:
   (`if (entity.getVersion() != request.version()) throw new
   ObjectOptimisticLockingFailureException(Foo.class, id)` → 409), apply changes, then
   `saveAndFlush` so the response carries the new version.
-- `list(filters..., Pageable)` returns `Page<FooResponse>`; computed values are fetched once
+- `list(filters..., Pageable)` returns `Page<FooResponse>`; a blank `name` means no name
+  filter (strip it, pass `null`). Computed values are fetched once
   for the page and merged (default when missing, with the column's scale, e.g.
   `BigDecimal.ZERO.setScale(4)` for money).
 
@@ -194,7 +218,7 @@ For a resource `Foo`:
 - Endpoints:
   - `GET /foos` → `PagedModel<FooResponse>` (`new PagedModel<>(page)`), `@SortDefault`
     for the default sort (not `@PageableDefault`, which overrides the page size). Optional
-    filters as `@RequestParam(required = false)`.
+    filters as `@RequestParam(required = false)`, always including `name`.
   - `GET /foos/{id}`
   - `POST /foos` → `@ResponseStatus(HttpStatus.CREATED)`
   - `PUT /foos/{id}` → full update of the editable fields, with version.
@@ -208,7 +232,9 @@ For a resource `Foo`:
 - `FooServiceTest`: `@ExtendWith(MockitoExtension.class)`, `@Mock` dependencies,
   `@InjectMocks` service; `lenient()` for the shared `CurrentUser` stub. Cover list (with and
   without filters, empty page), get (found / not found), create (ok / invalid reference),
-  update and actions (ok / stale version → conflict, nothing saved).
+  update and actions (ok / stale version → conflict, nothing saved). When the service also
+  takes `MybudgetProperties` (a record: a mock can't give real values), drop `@InjectMocks`
+  and build it in `@BeforeEach` with a real instance (see `CategoryServiceTest`).
 - `FooControllerTest`: `ControllerTestSupport.mockMvc(new FooController(service))` with a
   mocked service (standalone MockMvc with the real `JacksonConfig`, `GlobalExceptionHandler`
   and `Pageable` support); check status codes, JSON fields (money as strings), defaults of
@@ -221,7 +247,10 @@ For a resource `Foo`:
 1. `./gradlew test` passes.
 2. Run the app against the Docker database (`./gradlew bootRun`): it must start
    (`ddl-auto=validate` checks the mapping). Call every endpoint, including the error cases
-   (404, 409, 422, 400). Delete any test data afterwards.
+   (404, 409, 422, 400). Delete any test data afterwards. On Windows (Git Bash), curl sends
+   non-ASCII text (e.g. `Habitación`) in the Windows code page and the API answers
+   `400 request.invalid`: send such bodies as UTF-8 from a file
+   (`--data-binary @body.json`).
 3. Update [FRONTEND.md](FRONTEND.md): endpoints, request/response shapes, UI rules, and
    every new error code (and any new field rule code) in the error codes tables.
 4. Add the new endpoints to the Postman collection

@@ -9,9 +9,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Sort;
 
-import com.shk.mybudget.dto.CurrencyMapper;
-import com.shk.mybudget.dto.CurrencyResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.entity.Currency;
+import com.shk.mybudget.mapper.CurrencyMapper;
 import com.shk.mybudget.repository.CurrencyRepository;
 
 class CurrencyServiceTest {

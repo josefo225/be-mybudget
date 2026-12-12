@@ -14,12 +14,23 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       and `version` columns, budget and recurring transaction tables, no triggers.
       Add `compose.yaml` to run PostgreSQL locally in Docker.
 - [x] **Accounts:** CRUD, with the balance derived from transactions.
-- [~] **Review fixes:** error handling (error `code`s for multi-language messages, 400 with field
+- [x] **Review fixes:** error handling (error `code`s for multi-language messages, 400 with field
       `errors`, unknown sort → 400, unexpected error → 500 logged,
       constraint violation → 409, English messages), controller tests with the real JSON and
       exception handler, consistent zero balance, blank `bank` → `null`, PostgreSQL bound to
       localhost, doc fixes.
-- [ ] **Categories:** CRUD, hierarchy (parent/child).
+- [x] **Categories:** CRUD, hierarchy (parent/child) up to a configurable depth (4), tree
+      endpoint with `active` and `name` filters (matches with their ancestors). Also adds the
+      `name` filter (case- and accent-insensitive, `unaccent`) to every CRUD list, starting
+      with accounts.
+- [ ] **Logging:** request id filter (`X-Request-Id` in, generated if missing, in the MDC and
+      in the response header), one access log line per request (method, path, status,
+      duration), `requestId` in Problem Details, JSON structured logs (Spring Boot ECS) enabled
+      by an environment variable, level rules (ERROR 500, WARN 409, INFO writes with ids only),
+      never log amounts, descriptions or request bodies.
+- [ ] **Monitoring:** `micrometer-registry-prometheus` with `/actuator/prometheus`, actuator on
+      a separate management port (8083; the API runs on 8082), health details locally only, build info in
+      `/actuator/info`. No Prometheus/Grafana containers, custom metrics or tracing for now.
 - [ ] **Configuration:** let each user see and set their settings, starting with the base
       currency (needed by transactions and budgets). To decide: keep `configuration` as
       name/value pairs or switch to a typed `user_settings` table.
@@ -31,7 +42,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
       chooses a start date (not stored); the backend sums the transactions in that period by
       category and shows each budget category as under, at or over budget (no alerts).
-      To decide: does a child category count toward its parent, which statuses count as
+      To decide: does a child category count toward its parent (categories have any depth,
+      so a rollup goes through every level below), which statuses count as
       spent, and conversion to the budget's currency with each transaction's exchange rate.
 - [ ] **Recurring transactions:** rules that create `PROJECTED` transactions. The rule has no
       exchange rate: it is an input parameter when a transaction from the rule is saved.
@@ -40,5 +52,6 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] **Reports:** summaries by period, category and account.
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
 - [ ] **Auth server:** simple login, JWT + rotating refresh token, own `auth` schema and script.
+      Runs on port 8081 (the mybudget API runs on 8082).
 - [ ] **Integration tests:** test the whole system against a real PostgreSQL with
       Testcontainers (needs Docker), loading `sql/script.sql`. Implemented later.
