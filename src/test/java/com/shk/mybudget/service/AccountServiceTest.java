@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -77,7 +78,7 @@ class AccountServiceTest {
 		AccountResponse first = response(1L);
 		AccountResponse second = response(2L);
 		when(accountMapper.toResponse(withTransactions, new BigDecimal("150.50"))).thenReturn(first);
-		when(accountMapper.toResponse(withoutTransactions, BigDecimal.ZERO)).thenReturn(second);
+		when(accountMapper.toResponse(withoutTransactions, AccountService.ZERO_BALANCE)).thenReturn(second);
 
 		Page<AccountResponse> result = service.list(null, true, PAGEABLE);
 
@@ -91,7 +92,7 @@ class AccountServiceTest {
 				.thenReturn(new PageImpl<>(List.of(account)));
 		when(accountRepository.findBalances(List.of(1L), false)).thenReturn(List.of());
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
 
 		Page<AccountResponse> result = service.list(false, false, PAGEABLE);
 
@@ -136,7 +137,7 @@ class AccountServiceTest {
 		when(accountMapper.toEntity(request)).thenReturn(account);
 		when(accountRepository.save(account)).thenReturn(account);
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
 
 		assertThat(service.create(request)).isEqualTo(response);
 		assertThat(account.getUserId()).isEqualTo(USER_ID);
@@ -151,7 +152,9 @@ class AccountServiceTest {
 
 		assertThatThrownBy(() -> service.create(request))
 				.isInstanceOf(BusinessRuleException.class)
-				.hasMessage("Unknown currency: XXX");
+				.hasMessage("Unknown currency: XXX")
+				.extracting("code", "args")
+				.containsExactly("currency.unknown", Map.of("currencyCode", "XXX"));
 		verify(accountRepository, never()).save(any());
 	}
 
@@ -163,7 +166,7 @@ class AccountServiceTest {
 		when(accountRepository.saveAndFlush(account)).thenReturn(account);
 		when(accountRepository.findBalances(List.of(1L), true)).thenReturn(List.of());
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
 
 		assertThat(service.update(1L, request)).isEqualTo(response);
 		verify(accountMapper).update(request, account);
@@ -186,7 +189,7 @@ class AccountServiceTest {
 		when(accountRepository.saveAndFlush(account)).thenReturn(account);
 		when(accountRepository.findBalances(List.of(1L), true)).thenReturn(List.of());
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
 
 		assertThat(service.changeActive(1L, new AccountActiveRequest(false, 2L))).isEqualTo(response);
 		assertThat(account.isActive()).isFalse();

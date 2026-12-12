@@ -21,7 +21,7 @@ public class JacksonConfig {
 	 * so JavaScript never turns it into a floating-point number.
 	 */
 	@Bean
-	JsonMapperBuilderCustomizer bigDecimalAsString() {
+	public JsonMapperBuilderCustomizer bigDecimalAsString() {
 		return builder -> builder
 				.withConfigOverride(BigDecimal.class,
 						override -> override.setFormat(JsonFormat.Value.forShape(JsonFormat.Shape.STRING)))
