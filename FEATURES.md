@@ -19,7 +19,10 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       constraint violation → 409, English messages), controller tests with the real JSON and
       exception handler, consistent zero balance, blank `bank` → `null`, PostgreSQL bound to
       localhost, doc fixes.
-- [~] **Categories:** CRUD, hierarchy (parent/child).
+- [~] **Categories:** CRUD, hierarchy (parent/child) up to a configurable depth (4), tree
+      endpoint with `active` and `name` filters (matches with their ancestors). Also adds the
+      `name` filter (case- and accent-insensitive, `unaccent`) to every CRUD list, starting
+      with accounts.
 - [ ] **Logging:** request id filter (`X-Request-Id` in, generated if missing, in the MDC and
       in the response header), one access log line per request (method, path, status,
       duration), `requestId` in Problem Details, JSON structured logs (Spring Boot ECS) enabled
@@ -39,7 +42,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
       chooses a start date (not stored); the backend sums the transactions in that period by
       category and shows each budget category as under, at or over budget (no alerts).
-      To decide: does a child category count toward its parent, which statuses count as
+      To decide: does a child category count toward its parent (categories have any depth,
+      so a rollup goes through every level below), which statuses count as
       spent, and conversion to the budget's currency with each transaction's exchange rate.
 - [ ] **Recurring transactions:** rules that create `PROJECTED` transactions. The rule has no
       exchange rate: it is an input parameter when a transaction from the rule is saved.

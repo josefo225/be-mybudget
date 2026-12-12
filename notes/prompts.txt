@@ -95,3 +95,5 @@ Montar la lista de taras para implementar el CRUD siguiendo el standar RESTFull 
 add logger
 add monitoring
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+agregar usuarios y roles, el rol administrador crea los usuarios
+ewl crud de usuarios podria estar en un sistema centralizado para todos mis sistemas

@@ -63,6 +63,12 @@ and its limits, to show next to the field:
 | `request.invalid` | 4xx | — | Any other invalid request (malformed JSON, unknown enum value, wrong parameter type, method not allowed, unknown path) |
 | `account.notFound` | 404 | `id` | Account doesn't exist or belongs to another user |
 | `currency.unknown` | 422 | `currencyCode` | Unknown currency code |
+| `category.notFound` | 404 | `id` | Category doesn't exist or belongs to another user |
+| `category.parentUnknown` | 422 | `parentId` | The parent category doesn't exist or belongs to another user |
+| `category.parentInactive` | 422 | `parentId` | The parent category is closed (on create, move or reopen) |
+| `category.parentCycle` | 422 | `parentId` | A category can't be moved under itself or one of its descendants |
+| `category.nameTaken` | 422 | `name` | Another category at the same level already has this name (closed ones too) |
+| `category.maxDepth` | 422 | `maxDepth` | The category (with its descendants, when moving) would go deeper than `maxDepth` levels |
 | `conflict.version` | 409 | — | Changed by someone else; reload and retry |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
 | `server.error` | 500 | — | Unexpected error |
@@ -131,8 +137,19 @@ necessary and approved by the project owner.
   purchase is an expense. Paying the card is a **transfer** (bank → card), not an expense.
 - **Transfers:** made of two linked transactions (an `OUTFLOW` and an `INFLOW`), each pointing
   to the other. Show them as one transfer, and exclude them from expense/income totals.
-- **Categories:** parent/child hierarchy. A category has no income/expense kind: any category
-  can be used for both `INFLOW` and `OUTFLOW`. Deactivated with `active = false`.
+- **Categories:** a tree of **at most 4 levels** (a category without `parentId` is a root,
+  level 1). A category has no income/expense kind: any category can be used for both
+  `INFLOW` and `OUTFLOW`.
+  - Don't offer "add child" on a level-4 category. When moving, the whole subtree must fit:
+    a category with children can't go as deep as a leaf (`422 category.maxDepth`).
+  - Names are unique among siblings (the same name is fine under different parents); a closed
+    category keeps its name taken.
+  - A category can be moved by changing its `parentId` (its descendants move with it), but
+    not under itself or one of its descendants. A new or moved category needs an open parent.
+  - Closing (`active = false`) closes the category **and all its descendants**; reopening
+    reopens only that category, and only if its parent is open. Warn the user before closing
+    a category with children, and reload the tree afterwards.
+  - Pickers (e.g. for a transaction) should use `GET /categories?active=true`.
 - **Budgets:** a user can have several, each with a unique name, a period (`WEEKLY`,
   `MONTHLY`, `YEARLY`) and a planned amount per category. The start date is **not stored**:
   the user picks it when checking the budget, and the backend shows each category as under,
@@ -173,3 +190,33 @@ Response (`AccountResponse`):
 
 There is no delete: accounts are closed. The initial balance of an account will be added as
 an `INITIAL` transaction (Transactions feature).
+
+### Categories
+
+`GET /categories` returns the **whole tree, not paged**: the root categories, each with its
+`children` nested at any depth, every level sorted by name. Draw it as it comes.
+
+```json
+[ { "id": 1, "name": "Food", "description": null, "parentId": null, "active": true, "version": 0,
+    "children": [
+      { "id": 2, "name": "Groceries", "description": "Weekly shopping", "parentId": 1,
+        "active": true, "version": 0, "children": [] } ] } ]
+```
+
+The other endpoints return a single category (`CategoryResponse`), without `children`:
+
+```json
+{ "id": 2, "name": "Groceries", "description": "Weekly shopping", "parentId": 1,
+  "active": true, "version": 0 }
+```
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/categories` | — | The tree. Optional filters `active=true/false` (none = all) and `name` (part of the name, ignoring case and accents). The filters choose the matching categories, and each match comes **with all its ancestors** so it keeps its path: `name=room` on `Home > Furniture > Room` returns that whole path. Children of a match are only included if they match too. |
+| `GET` | `/categories/{id}` | — | |
+| `POST` | `/categories` | `{ name, description?, parentId? }` | `201`. No `parentId` = root. New categories are open. `422`: `category.parentUnknown`, `category.parentInactive`, `category.maxDepth`, `category.nameTaken`. |
+| `PUT` | `/categories/{id}` | `{ name, description?, parentId?, version }` | Edits and/or moves. Send all fields: a missing `parentId` makes it a root. The name must be free at the new level. `422`: the create codes plus `category.parentCycle`. |
+| `PATCH` | `/categories/{id}/active` | `{ active, version }` | Closes (`false`, with all descendants) or reopens (`true`, only this one; `422 category.parentInactive` if its parent is closed). |
+
+There is no delete: categories are closed. `name` max 120 characters, `description` max 255
+(blank is saved as `null`).

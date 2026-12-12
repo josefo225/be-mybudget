@@ -42,3 +42,39 @@ curl -X PATCH http://localhost:8082/api/v1/accounts/1/active \
   -H "Content-Type: application/json" \
   -d '{"active": true, "version": 1}'
 ```
+
+## Categories
+
+```bash
+# Category tree (optional: active=true/false, name; not paged)
+# name: part of the name, ignoring case and accents; each match comes with its ancestors
+curl "http://localhost:8082/api/v1/categories?active=true&name=room"
+
+# Get category
+curl http://localhost:8082/api/v1/categories/1
+
+# Create root category (description optional)
+curl -X POST http://localhost:8082/api/v1/categories \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Food", "description": "Meals and groceries"}'
+
+# Create child category
+curl -X POST http://localhost:8082/api/v1/categories \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Groceries", "parentId": 1}'
+
+# Update / move category (send all fields; no parentId = root)
+curl -X PUT http://localhost:8082/api/v1/categories/2 \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Supermarket", "description": null, "parentId": 1, "version": 0}'
+
+# Close category (closes its descendants too)
+curl -X PATCH http://localhost:8082/api/v1/categories/1/active \
+  -H "Content-Type: application/json" \
+  -d '{"active": false, "version": 0}'
+
+# Reopen category (only this one; its parent must be open)
+curl -X PATCH http://localhost:8082/api/v1/categories/1/active \
+  -H "Content-Type: application/json" \
+  -d '{"active": true, "version": 1}'
+```

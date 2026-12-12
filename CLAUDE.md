@@ -72,7 +72,15 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   `OUTFLOW` (money out). Never use signed amounts or CREDIT/DEBIT names. The UI decides how to
   display them.
 - **Categories:** hierarchical (parent/child) and with no income/expense kind: any category
-  can be used for both `INFLOW` and `OUTFLOW` transactions.
+  can be used for both `INFLOW` and `OUTFLOW` transactions. The tree is at most
+  `mybudget.category.max-depth` levels deep (4; a root is level 1; a moved category takes its
+  subtree with it). A user's categories are few, so the service loads them all in one query
+  and checks the tree rules in memory: the parent (when given) must be open, no cycles when
+  moving, depth limit, names unique among siblings (closed ones included). Closing a category
+  closes its descendants; reopening reopens only that category and requires an open parent.
+  `GET /categories` returns the whole tree, **not paged** (approved exception to the
+  pagination rule); its filters (`active`, `name`) choose matches, and each match comes with
+  all its ancestors.
 - **Statuses:** `INITIAL` (the account's initial balance), `PROJECTED` (planned, not happened
   yet), `PENDING` (happened, not yet in the bank), `RECONCILED` (confirmed against the bank
   statement). The backend blocks deleting `RECONCILED` transactions.
