@@ -1,0 +1,136 @@
+{
+  "info": {
+    "name": "mybudget",
+    "description": "mybudget backend API. Import in Postman (Import > file). Set baseUrl for other environments.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8081/api/v1" },
+    { "key": "accountId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Currencies",
+      "item": [
+        {
+          "name": "List currencies",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/currencies",
+              "host": ["{{baseUrl}}"],
+              "path": ["currencies"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Accounts",
+      "item": [
+        {
+          "name": "List accounts",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/accounts?active=true&includeProjected=true&page=0&size=20&sort=name,asc",
+              "host": ["{{baseUrl}}"],
+              "path": ["accounts"],
+              "query": [
+                { "key": "active", "value": "true", "description": "Optional: true = open, false = closed, none = all", "disabled": true },
+                { "key": "includeProjected", "value": "true", "description": "Default true; false leaves out PROJECTED transactions", "disabled": true },
+                { "key": "page", "value": "0", "description": "From 0", "disabled": true },
+                { "key": "size", "value": "20", "description": "Default 20, max 100", "disabled": true },
+                { "key": "sort", "value": "name,asc", "description": "Default name", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get account",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}?includeProjected=true",
+              "host": ["{{baseUrl}}"],
+              "path": ["accounts", "{{accountId}}"],
+              "query": [
+                { "key": "includeProjected", "value": "true", "description": "Default true", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create account",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Savings\",\n  \"currencyCode\": \"CRC\",\n  \"accountType\": \"BANK\",\n  \"bank\": \"Bank A\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/accounts",
+              "host": ["{{baseUrl}}"],
+              "path": ["accounts"]
+            },
+            "description": "accountType: BANK, CREDIT_CARD, CASH. bank is optional. Unknown currency returns 422."
+          }
+        },
+        {
+          "name": "Update account",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Main savings\",\n  \"accountType\": \"BANK\",\n  \"bank\": \"Bank B\",\n  \"version\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["accounts", "{{accountId}}"]
+            },
+            "description": "Send all editable fields and the version you loaded. A stale version returns 409."
+          }
+        },
+        {
+          "name": "Close account",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false,\n  \"version\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["accounts", "{{accountId}}", "active"]
+            }
+          }
+        },
+        {
+          "name": "Reopen account",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true,\n  \"version\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["accounts", "{{accountId}}", "active"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

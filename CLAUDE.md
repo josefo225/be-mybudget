@@ -53,7 +53,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   comes from springdoc.
 - **Money:** `BigDecimal` / `NUMERIC(19,4)` with a currency code. Never `float` or `double`.
   Exchange rates are `NUMERIC(19,6)`. Each transaction amount is in its account's currency,
-  plus the exchange rate to the user's base currency.
+  plus the exchange rate to the user's base currency. In JSON, `BigDecimal` is always a
+  string in plain notation (global Jackson setting in `JacksonConfig`).
 - **Base currency:** per user, stored in their `configuration`. The property
   `mybudget.default-base-currency` is only the default for a user who hasn't set one.
 - **Transactions:** `amount` is always positive; `type` is `INFLOW` (money into the account) or
@@ -65,8 +66,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   bank), `RECONCILED` (confirmed against the bank statement). The backend blocks
   deleting `RECONCILED` transactions. INITIAL for the initial balance of the account.
 - **Balances:** never stored; always derived as inflows − outflows, the same formula for every
-  account type. The main balance is the **current balance** (`RECONCILED` + `PENDING`). Also
-  available: **bank balance** (`RECONCILED` only) and **projected balance** (all statuses).
+  account type. There is a single `balance`: by default it includes every status;
+  with `includeProjected=false` it leaves out `PROJECTED` transactions.
 - **Credit card accounts:** same formula, so their balance goes negative = debt owed (UI shows
   it as "owed"). A card purchase is an `OUTFLOW` and counts as an expense. Paying the card
   is a **transfer** (bank `OUTFLOW` → card `INFLOW`), never an expense, so spending isn't
@@ -101,3 +102,110 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   Integration tests (whole system, Testcontainers + PostgreSQL) are a future feature and are
   not written for now.
 - **Frontend:** separate project (React + TypeScript + Capacitor). Not part of this repo.
+  The frontend doesn't calculate: every computed value (balances, totals, budget progress,
+  conversions) comes from the backend, unless the user approves an exception.
+
+## CRUD implementation
+
+Every CRUD follows the pattern of the Accounts feature (`Account*` classes are the reference).
+For a resource `Foo`:
+
+### Entity (`entity/Foo.java`)
+
+- `@Entity`, `@Table(name = "foo")`, `@EntityListeners(AuditingEntityListener.class)`.
+- Id: `Long`, `@GeneratedValue(strategy = GenerationType.IDENTITY)` (identity columns).
+- Plain getters and setters, no Lombok. No `equals`/`hashCode`/`toString` overrides.
+- Column names come from the default naming strategy (`userId` → `user_id`); use `@Column`
+  only for `updatable = false` or a `columnDefinition`.
+- `userId` (`UUID`, `@Column(updatable = false)`) on user-owned tables.
+- `@Version private long version;` on editable tables.
+- Audit fields: `@CreatedDate @Column(updatable = false) Instant createdAt`,
+  `@LastModifiedDate Instant updatedAt`, `@LastModifiedBy String updatedBy`. Getters only;
+  `JpaAuditingConfig` fills them (`updatedBy` = current user id).
+- Relations: `@ManyToOne(fetch = FetchType.LAZY, optional = ...)` with `@JoinColumn`; add
+  `updatable = false` when the value is fixed after creation.
+- Enums: Java enum in `entity/`, mapped to the PostgreSQL enum with
+  `@Enumerated(EnumType.STRING)`, `@JdbcType(PostgreSQLEnumJdbcType.class)` and
+  `@Column(columnDefinition = "<pg_enum_name>")`.
+- Soft delete: `boolean active = true`. No hard delete unless the feature asks for it.
+- Map only the columns the feature uses (`ddl-auto=validate` ignores unmapped columns).
+
+### Repository (`repository/FooRepository.java`)
+
+- `extends JpaRepository<Foo, Long>`, derived query methods.
+- User-owned data is **always** queried with the user: `findByIdAndUserId`,
+  `findByUserId(UUID, Pageable)`, optional filters as extra derived methods
+  (`findByUserIdAndActive`).
+- Relations included in every response are loaded in the same query with
+  `@EntityGraph(attributePaths = "...")` (no N+1).
+- Computed values (sums, balances) use a native query (schema-qualified, `mybudget.table`)
+  for **all rows of the page at once**, returning an interface projection
+  (`repository/FooSomething.java`). Never one query per row.
+
+### DTOs and mapper (`dto/`)
+
+- Records: `FooCreateRequest`, `FooUpdateRequest`, `FooResponse`, plus one small request per
+  single-field action (e.g. `FooActiveRequest`).
+- Bean Validation on requests (`@NotBlank`, `@NotNull`, `@Size` matching the column length).
+- Update and action requests carry `@NotNull Long version`.
+- Fields fixed after creation (e.g. currency) are only in the create request.
+- References in requests use a natural key when there is one (`currencyCode`); responses
+  embed the related object (`CurrencyResponse currency`), not only its id or code.
+- Mapper: MapStruct interface `FooMapper` in `dto/`, `toResponse`, `toEntity(CreateRequest)`
+  and `update(UpdateRequest, @MappingTarget Foo)`. Explicitly `ignore` id, userId, relations,
+  `active` and `version` on `toEntity`/`update`; the request's version is never copied.
+  Reuse other mappers with `uses = ...` and `injectionStrategy = InjectionStrategy.CONSTRUCTOR`.
+  Extra values (e.g. a computed balance) are additional `toResponse` parameters.
+
+### Service (`service/FooService.java`)
+
+- `@Service`, `@Transactional(readOnly = true)` on the class, `@Transactional` on writes.
+  Constructor injection.
+- User from `CurrentUser`; a missing or other user's resource →
+  `ResourceNotFoundException("Foo", id)` (404).
+- Invalid references or broken business rules → `BusinessRuleException` (422).
+- `create`: map, set `userId`, relations and `active = true`, `save`.
+- `update` and actions: load with the user, **check the version explicitly**
+  (`if (entity.getVersion() != request.version()) throw new
+  ObjectOptimisticLockingFailureException(Foo.class, id)` → 409), apply changes, then
+  `saveAndFlush` so the response carries the new version.
+- `list(filters..., Pageable)` returns `Page<FooResponse>`; computed values are fetched once
+  for the page and merged (default when missing, e.g. `BigDecimal.ZERO`).
+
+### Controller (`controller/FooController.java`)
+
+- `@RestController`, `@RequestMapping("/api/v1/foos")`, thin: only calls the service.
+- Endpoints:
+  - `GET /foos` → `PagedModel<FooResponse>` (`new PagedModel<>(page)`), `@SortDefault`
+    for the default sort (not `@PageableDefault`, which overrides the page size). Optional
+    filters as `@RequestParam(required = false)`.
+  - `GET /foos/{id}`
+  - `POST /foos` → `@ResponseStatus(HttpStatus.CREATED)`
+  - `PUT /foos/{id}` → full update of the editable fields, with version.
+  - `PATCH /foos/{id}/<field>` → single-field actions (e.g. `/active` to close/reopen).
+  - No `DELETE` when the resource is soft deleted.
+- `@Valid @RequestBody` on bodies. Errors come out as Problem Details through
+  `GlobalExceptionHandler`.
+
+### Tests (`src/test/...`, same package as the class)
+
+- `FooServiceTest`: `@ExtendWith(MockitoExtension.class)`, `@Mock` dependencies,
+  `@InjectMocks` service; `lenient()` for the shared `CurrentUser` stub. Cover list (with and
+  without filters, empty page), get (found / not found), create (ok / invalid reference),
+  update and actions (ok / stale version → conflict, nothing saved).
+- `FooControllerTest`: `MockMvcBuilders.standaloneSetup` with a mocked service and
+  `PageableHandlerMethodArgumentResolver`; check status codes, JSON fields, defaults of the
+  query params and `400` on invalid bodies.
+- `FooMapperTest`: `new FooMapperImpl(mockedOtherMapper)` (or `Mappers.getMapper` when it
+  uses no other mapper); check mapped fields and that ignored fields are never copied.
+
+### Finishing the feature
+
+1. `./gradlew test` passes.
+2. Run the app against the Docker database (`./gradlew bootRun`): it must start
+   (`ddl-auto=validate` checks the mapping). Call every endpoint, including the error cases
+   (404, 409, 422, 400). Delete any test data afterwards.
+3. Update [FRONTEND.md](FRONTEND.md): endpoints, request/response shapes and UI rules.
+4. Add the new endpoints to the Postman collection
+   (`postman/mybudget.postman_collection.json`, one folder per resource, URLs with
+   `{{baseUrl}}`) and to `postman/curl.md`.

@@ -6,8 +6,9 @@ as backend features are built.
 
 ## API basics
 
-- Base URL: `http://localhost:8081/api/v1/...` (local). Endpoints are defined feature by
-  feature; none exist yet.
+- Base URL: `http://localhost:8081/api/v1/...` (local). Endpoints are listed in
+  [Endpoints](#endpoints) as features are built; Swagger UI is at
+  `http://localhost:8081/swagger-ui.html`.
 - CORS allows: `http://localhost:5173` (Vite dev server), `capacitor://localhost`,
   `https://localhost`, `http://localhost`.
 - **No authentication yet.** The backend uses one hardcoded user. Login (JWT + rotating
@@ -32,10 +33,20 @@ as backend features are built.
   the `version` you loaded. If the API answers `409`, the data changed elsewhere: reload it
   and let the user retry.
 
+## The frontend doesn't calculate
+
+**The frontend only displays and sends data; every calculation is done by the backend**
+(balances, totals, sums, budget progress, conversions, etc.). If a screen needs a computed
+value, the backend provides it. A calculation in the frontend is only allowed when strictly
+necessary and approved by the project owner.
+
 ## Money and dates
 
-- Amounts are decimals with a currency code. **Never do money math with JavaScript `number`
-  floats**; use a decimal library or integer minor units.
+- Money is sent and received as **strings** in plain notation (`"1000.5000"`), never JSON
+  numbers, so it is never turned into a floating-point number. Show it as it comes (format
+  it for display only); send amounts in requests as strings too (`"amount": "150.25"`).
+- Each currency has a `symbol` (e.g. `₡`, `$`) to show next to amounts. Several currencies
+  can share a symbol (USD and MXN are both `$`), so show the code where it could be ambiguous.
 - Each transaction amount is in its account's currency, plus the `exchangeRate` to the
   user's base currency. The base currency is a user setting (default `USD`).
 - Available currencies: `CRC`, `USD`, `MXN`.
@@ -52,10 +63,9 @@ as backend features are built.
 - **Statuses:** `INITIAL` (account's initial balance), `PROJECTED` (planned), `PENDING`
   (happened, not yet in the bank), `RECONCILED` (confirmed with the bank statement).
   `RECONCILED` transactions can't be deleted.
-- **Balances** come from the backend, never computed or stored by the client:
-  - current balance (main): `RECONCILED` + `PENDING`
-  - bank balance: `RECONCILED` only
-  - projected balance: all statuses
+- **Balance:** each account has one `balance`, computed by the backend (never by the
+  client). By default it includes all statuses; `includeProjected=false` leaves out
+  `PROJECTED` transactions (the money you actually have now).
 - **Credit cards:** the balance goes negative when there is debt; show it as "owed". A card
   purchase is an expense. Paying the card is a **transfer** (bank → card), not an expense.
 - **Transfers:** made of two linked transactions (an `OUTFLOW` and an `INFLOW`), each pointing
@@ -70,3 +80,35 @@ as backend features are built.
 - **Recurring transactions:** rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) that create
   `PROJECTED` transactions. The rule has no exchange rate: the UI must ask for it when a
   transaction from the rule is saved.
+
+## Endpoints
+
+Paged lists return `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`.
+
+### Currencies
+
+- `GET /currencies` → `[{ "code": "USD", "name": "US dollar", "symbol": "$" }]`, sorted by
+  code. Use it to pick the currency when creating an account. Other responses embed the same
+  `{ code, name, symbol }` object.
+
+### Accounts
+
+Response (`AccountResponse`):
+
+```json
+{ "id": 1, "name": "Savings",
+  "currency": { "code": "CRC", "name": "Costa Rican colón", "symbol": "₡" },
+  "accountType": "BANK", "bank": "Bank A", "active": true, "version": 0,
+  "balance": "500.0000" }
+```
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/accounts` | — | Paged, sorted by `name` by default. Optional `active=true/false` filter (none = all) and `includeProjected` (default `true`). |
+| `GET` | `/accounts/{id}` | — | Optional `includeProjected` (default `true`). |
+| `POST` | `/accounts` | `{ name, currencyCode, accountType, bank? }` | `201`. New accounts are active with balance 0. Unknown currency → `422`. |
+| `PUT` | `/accounts/{id}` | `{ name, accountType, bank?, version }` | Edits the details. The currency can't change. Send all fields. |
+| `PATCH` | `/accounts/{id}/active` | `{ active, version }` | Closes (`false`) or reopens (`true`) the account. |
+
+There is no delete: accounts are closed. The initial balance of an account will be added as
+an `INITIAL` transaction (Transactions feature).

@@ -1,0 +1,63 @@
+package com.shk.mybudget.controller;
+
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
+import org.springframework.data.web.SortDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.shk.mybudget.dto.AccountActiveRequest;
+import com.shk.mybudget.dto.AccountCreateRequest;
+import com.shk.mybudget.dto.AccountResponse;
+import com.shk.mybudget.dto.AccountUpdateRequest;
+import com.shk.mybudget.service.AccountService;
+
+import jakarta.validation.Valid;
+
+@RestController
+@RequestMapping("/api/v1/accounts")
+public class AccountController {
+
+	private final AccountService accountService;
+
+	public AccountController(AccountService accountService) {
+		this.accountService = accountService;
+	}
+
+	@GetMapping
+	PagedModel<AccountResponse> list(@RequestParam(required = false) Boolean active,
+			@RequestParam(defaultValue = "true") boolean includeProjected,
+			@SortDefault(sort = "name") Pageable pageable) {
+		return new PagedModel<>(accountService.list(active, includeProjected, pageable));
+	}
+
+	@GetMapping("/{id}")
+	AccountResponse get(@PathVariable Long id, @RequestParam(defaultValue = "true") boolean includeProjected) {
+		return accountService.get(id, includeProjected);
+	}
+
+	@PostMapping
+	@ResponseStatus(HttpStatus.CREATED)
+	AccountResponse create(@Valid @RequestBody AccountCreateRequest request) {
+		return accountService.create(request);
+	}
+
+	@PutMapping("/{id}")
+	AccountResponse update(@PathVariable Long id, @Valid @RequestBody AccountUpdateRequest request) {
+		return accountService.update(id, request);
+	}
+
+	@PatchMapping("/{id}/active")
+	AccountResponse changeActive(@PathVariable Long id, @Valid @RequestBody AccountActiveRequest request) {
+		return accountService.changeActive(id, request);
+	}
+}

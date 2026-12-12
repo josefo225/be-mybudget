@@ -1,0 +1,230 @@
+package com.shk.mybudget.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+
+import com.shk.mybudget.config.CurrentUser;
+import com.shk.mybudget.dto.AccountActiveRequest;
+import com.shk.mybudget.dto.AccountCreateRequest;
+import com.shk.mybudget.dto.AccountMapper;
+import com.shk.mybudget.dto.AccountResponse;
+import com.shk.mybudget.dto.AccountUpdateRequest;
+import com.shk.mybudget.dto.CurrencyResponse;
+import com.shk.mybudget.entity.Account;
+import com.shk.mybudget.entity.AccountType;
+import com.shk.mybudget.entity.Currency;
+import com.shk.mybudget.exception.BusinessRuleException;
+import com.shk.mybudget.exception.ResourceNotFoundException;
+import com.shk.mybudget.repository.AccountBalance;
+import com.shk.mybudget.repository.AccountRepository;
+import com.shk.mybudget.repository.CurrencyRepository;
+
+@ExtendWith(MockitoExtension.class)
+class AccountServiceTest {
+
+	private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+	private static final Pageable PAGEABLE = PageRequest.of(0, 20);
+
+	@Mock
+	private AccountRepository accountRepository;
+	@Mock
+	private CurrencyRepository currencyRepository;
+	@Mock
+	private AccountMapper accountMapper;
+	@Mock
+	private CurrentUser currentUser;
+
+	@InjectMocks
+	private AccountService service;
+
+	@BeforeEach
+	void setUp() {
+		// Not every test reaches the user lookup.
+		lenient().when(currentUser.id()).thenReturn(USER_ID);
+	}
+
+	@Test
+	void listWithoutFilterReturnsAllAccountsWithBalancesAndZeroWhenNoTransactions() {
+		Account withTransactions = account(1L, 0);
+		Account withoutTransactions = account(2L, 0);
+		when(accountRepository.findByUserId(USER_ID, PAGEABLE))
+				.thenReturn(new PageImpl<>(List.of(withTransactions, withoutTransactions)));
+		when(accountRepository.findBalances(List.of(1L, 2L), true)).thenReturn(List.of(balance(1L, "150.50")));
+		AccountResponse first = response(1L);
+		AccountResponse second = response(2L);
+		when(accountMapper.toResponse(withTransactions, new BigDecimal("150.50"))).thenReturn(first);
+		when(accountMapper.toResponse(withoutTransactions, BigDecimal.ZERO)).thenReturn(second);
+
+		Page<AccountResponse> result = service.list(null, true, PAGEABLE);
+
+		assertThat(result.getContent()).containsExactly(first, second);
+	}
+
+	@Test
+	void listWithActiveFilterAndWithoutProjected() {
+		Account account = account(1L, 0);
+		when(accountRepository.findByUserIdAndActive(USER_ID, false, PAGEABLE))
+				.thenReturn(new PageImpl<>(List.of(account)));
+		when(accountRepository.findBalances(List.of(1L), false)).thenReturn(List.of());
+		AccountResponse response = response(1L);
+		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+
+		Page<AccountResponse> result = service.list(false, false, PAGEABLE);
+
+		assertThat(result.getContent()).containsExactly(response);
+	}
+
+	@Test
+	void listWithNoAccountsSkipsBalanceQuery() {
+		when(accountRepository.findByUserId(USER_ID, PAGEABLE)).thenReturn(Page.empty());
+
+		Page<AccountResponse> result = service.list(null, true, PAGEABLE);
+
+		assertThat(result.getContent()).isEmpty();
+		verify(accountRepository, never()).findBalances(anyCollection(), anyBoolean());
+	}
+
+	@Test
+	void getReturnsAccountWithBalance() {
+		Account account = account(1L, 0);
+		when(accountRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(account));
+		when(accountRepository.findBalances(List.of(1L), false)).thenReturn(List.of(balance(1L, "-20")));
+		AccountResponse response = response(1L);
+		when(accountMapper.toResponse(account, new BigDecimal("-20"))).thenReturn(response);
+
+		assertThat(service.get(1L, false)).isEqualTo(response);
+	}
+
+	@Test
+	void getUnknownOrOtherUsersAccountThrowsNotFound() {
+		when(accountRepository.findByIdAndUserId(9L, USER_ID)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.get(9L, true)).isInstanceOf(ResourceNotFoundException.class);
+	}
+
+	@Test
+	void createSetsUserCurrencyAndActive() {
+		AccountCreateRequest request = new AccountCreateRequest("Wallet", "USD", AccountType.CASH, null);
+		Currency usd = new Currency();
+		when(currencyRepository.findByCode("USD")).thenReturn(Optional.of(usd));
+		Account account = new Account();
+		account.setActive(false);
+		when(accountMapper.toEntity(request)).thenReturn(account);
+		when(accountRepository.save(account)).thenReturn(account);
+		AccountResponse response = response(1L);
+		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+
+		assertThat(service.create(request)).isEqualTo(response);
+		assertThat(account.getUserId()).isEqualTo(USER_ID);
+		assertThat(account.getCurrency()).isSameAs(usd);
+		assertThat(account.isActive()).isTrue();
+	}
+
+	@Test
+	void createWithUnknownCurrencyThrowsBusinessRule() {
+		AccountCreateRequest request = new AccountCreateRequest("Wallet", "XXX", AccountType.CASH, null);
+		when(currencyRepository.findByCode("XXX")).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.create(request))
+				.isInstanceOf(BusinessRuleException.class)
+				.hasMessage("Unknown currency: XXX");
+		verify(accountRepository, never()).save(any());
+	}
+
+	@Test
+	void updateCopiesFieldsAndFlushes() {
+		Account account = account(1L, 3);
+		AccountUpdateRequest request = new AccountUpdateRequest("Main", AccountType.BANK, "Bank A", 3L);
+		when(accountRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(account));
+		when(accountRepository.saveAndFlush(account)).thenReturn(account);
+		when(accountRepository.findBalances(List.of(1L), true)).thenReturn(List.of());
+		AccountResponse response = response(1L);
+		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+
+		assertThat(service.update(1L, request)).isEqualTo(response);
+		verify(accountMapper).update(request, account);
+	}
+
+	@Test
+	void updateWithStaleVersionThrowsConflict() {
+		Account account = account(1L, 4);
+		when(accountRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(account));
+
+		assertThatThrownBy(() -> service.update(1L, new AccountUpdateRequest("Main", AccountType.BANK, null, 3L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		verify(accountRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void changeActiveClosesAccount() {
+		Account account = account(1L, 2);
+		when(accountRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(account));
+		when(accountRepository.saveAndFlush(account)).thenReturn(account);
+		when(accountRepository.findBalances(List.of(1L), true)).thenReturn(List.of());
+		AccountResponse response = response(1L);
+		when(accountMapper.toResponse(account, BigDecimal.ZERO)).thenReturn(response);
+
+		assertThat(service.changeActive(1L, new AccountActiveRequest(false, 2L))).isEqualTo(response);
+		assertThat(account.isActive()).isFalse();
+	}
+
+	@Test
+	void changeActiveWithStaleVersionThrowsConflict() {
+		Account account = account(1L, 2);
+		when(accountRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(account));
+
+		assertThatThrownBy(() -> service.changeActive(1L, new AccountActiveRequest(false, 1L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		assertThat(account.isActive()).isTrue();
+	}
+
+	private static Account account(Long id, long version) {
+		Account account = new Account();
+		account.setId(id);
+		account.setVersion(version);
+		return account;
+	}
+
+	private static AccountResponse response(Long id) {
+		return new AccountResponse(id, "name", new CurrencyResponse("USD", "US dollar", "$"), AccountType.BANK,
+				null, true, 0, BigDecimal.ZERO);
+	}
+
+	private static AccountBalance balance(Long accountId, String amount) {
+		return new AccountBalance() {
+			@Override
+			public Long getAccountId() {
+				return accountId;
+			}
+
+			@Override
+			public BigDecimal getBalance() {
+				return new BigDecimal(amount);
+			}
+		};
+	}
+}
