@@ -101,6 +101,11 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   lives in one script, `sql/script.sql`, edited in place. Hibernate runs with
   `ddl-auto=validate`. Same server and same database as the future `auth` schema, with a
   single database user. Locally, PostgreSQL runs in Docker via `compose.yaml`.
+  `compose.yaml` runs the script **only when the data volume is empty**, so a change to
+  `script.sql` never reaches an existing database: give the same change as a one-off SQL
+  command (`docker compose exec postgres psql -U mybudget -d mybudget -c "..."`) and put it
+  in the PR description, or recreate the volume with `docker compose down -v` (deletes all
+  local data). Otherwise `bootRun` fails on `ddl-auto=validate`.
 - **No logic in the database.** All business rules live in the backend. The database only
   stores data: tables, primary keys, foreign keys, `NOT NULL`, unique constraints, indexes and
   enum types for fixed value sets. No triggers, functions or business `CHECK`s. If logic in the
@@ -227,7 +232,9 @@ For a resource `Foo`:
 - `FooServiceTest`: `@ExtendWith(MockitoExtension.class)`, `@Mock` dependencies,
   `@InjectMocks` service; `lenient()` for the shared `CurrentUser` stub. Cover list (with and
   without filters, empty page), get (found / not found), create (ok / invalid reference),
-  update and actions (ok / stale version → conflict, nothing saved).
+  update and actions (ok / stale version → conflict, nothing saved). When the service also
+  takes `MybudgetProperties` (a record: a mock can't give real values), drop `@InjectMocks`
+  and build it in `@BeforeEach` with a real instance (see `CategoryServiceTest`).
 - `FooControllerTest`: `ControllerTestSupport.mockMvc(new FooController(service))` with a
   mocked service (standalone MockMvc with the real `JacksonConfig`, `GlobalExceptionHandler`
   and `Pageable` support); check status codes, JSON fields (money as strings), defaults of
@@ -240,7 +247,10 @@ For a resource `Foo`:
 1. `./gradlew test` passes.
 2. Run the app against the Docker database (`./gradlew bootRun`): it must start
    (`ddl-auto=validate` checks the mapping). Call every endpoint, including the error cases
-   (404, 409, 422, 400). Delete any test data afterwards.
+   (404, 409, 422, 400). Delete any test data afterwards. On Windows (Git Bash), curl sends
+   non-ASCII text (e.g. `Habitación`) in the Windows code page and the API answers
+   `400 request.invalid`: send such bodies as UTF-8 from a file
+   (`--data-binary @body.json`).
 3. Update [FRONTEND.md](FRONTEND.md): endpoints, request/response shapes, UI rules, and
    every new error code (and any new field rule code) in the error codes tables.
 4. Add the new endpoints to the Postman collection

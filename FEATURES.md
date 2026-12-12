@@ -19,7 +19,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       constraint violation → 409, English messages), controller tests with the real JSON and
       exception handler, consistent zero balance, blank `bank` → `null`, PostgreSQL bound to
       localhost, doc fixes.
-- [~] **Categories:** CRUD, hierarchy (parent/child) up to a configurable depth (4), tree
+- [x] **Categories:** CRUD, hierarchy (parent/child) up to a configurable depth (4), tree
       endpoint with `active` and `name` filters (matches with their ancestors). Also adds the
       `name` filter (case- and accent-insensitive, `unaccent`) to every CRUD list, starting
       with accounts.
