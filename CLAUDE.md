@@ -96,7 +96,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **No logic in the database.** All business rules live in the backend. The database only
   stores data: tables, primary keys, foreign keys, `NOT NULL`, unique constraints, indexes and
   enum types for fixed value sets. No triggers, functions or business `CHECK`s. If logic in the
-  database seems necessary, ask the user first.
+  database seems necessary, ask the user first. The only extension is PostgreSQL's
+  `unaccent` (in `public`), used only by name searches.
 - **Ownership:** `user_id UUID` is on `account`, `category`, `budget` and `configuration`. Each
   user has their own accounts, categories, budgets and settings (configuration name is unique
   per user). Tables without `user_id` belong to the user through their parent: transactions,
@@ -145,11 +146,17 @@ For a resource `Foo`:
 ### Repository (`repository/FooRepository.java`)
 
 - `extends JpaRepository<Foo, Long>`, derived query methods.
-- User-owned data is **always** queried with the user: `findByIdAndUserId`,
-  `findByUserId(UUID, Pageable)`, optional filters as extra derived methods
-  (`findByUserIdAndActive`).
+- User-owned data is **always** queried with the user: `findByIdAndUserId`, and the list as
+  one `default Page<Foo> search(UUID userId, <filters>..., Pageable)` method that builds a
+  Specification (`extends JpaSpecificationExecutor<Foo>`) with the user plus each non-null
+  filter (see `AccountRepository.search`). Every list has an optional `name` filter: part of
+  the name, ignoring case and accents
+  (`unaccent(lower(name)) LIKE unaccent(lower('%' || name || '%'))` with
+  `cb.function("unaccent", String.class, ...)`). A Specification keeps unknown `sort`
+  properties a 400; a JPQL `@Query` would turn them into a 500.
 - Relations included in every response are loaded in the same query with
-  `@EntityGraph(attributePaths = "...")` (no N+1).
+  `@EntityGraph(attributePaths = "...")` (no N+1); for the list, on an overridden
+  `findAll(Specification<Foo>, Pageable)`.
 - Computed values (sums, balances) use a native query (schema-qualified, `mybudget.table`)
   for **all rows of the page at once**, returning an interface projection
   (`repository/FooSomething.java`). Never one query per row.
@@ -187,7 +194,8 @@ For a resource `Foo`:
   (`if (entity.getVersion() != request.version()) throw new
   ObjectOptimisticLockingFailureException(Foo.class, id)` → 409), apply changes, then
   `saveAndFlush` so the response carries the new version.
-- `list(filters..., Pageable)` returns `Page<FooResponse>`; computed values are fetched once
+- `list(filters..., Pageable)` returns `Page<FooResponse>`; a blank `name` means no name
+  filter (strip it, pass `null`). Computed values are fetched once
   for the page and merged (default when missing, with the column's scale, e.g.
   `BigDecimal.ZERO.setScale(4)` for money).
 
@@ -197,7 +205,7 @@ For a resource `Foo`:
 - Endpoints:
   - `GET /foos` → `PagedModel<FooResponse>` (`new PagedModel<>(page)`), `@SortDefault`
     for the default sort (not `@PageableDefault`, which overrides the page size). Optional
-    filters as `@RequestParam(required = false)`.
+    filters as `@RequestParam(required = false)`, always including `name`.
   - `GET /foos/{id}`
   - `POST /foos` → `@ResponseStatus(HttpStatus.CREATED)`
   - `PUT /foos/{id}` → full update of the editable fields, with version.

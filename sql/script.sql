@@ -8,6 +8,10 @@
 CREATE SCHEMA mybudget;
 SET search_path TO mybudget;
 
+-- Search ignores accents (e.g. "habitacion" finds "Habitación"). In public so queries can call
+-- unaccent() without a schema prefix.
+CREATE EXTENSION IF NOT EXISTS unaccent SCHEMA public;
+
 -- Fixed value sets.
 CREATE TYPE account_type AS ENUM ('BANK', 'CREDIT_CARD', 'CASH');
 CREATE TYPE budget_period AS ENUM ('WEEKLY', 'MONTHLY', 'YEARLY');

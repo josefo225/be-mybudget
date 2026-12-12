@@ -72,7 +72,7 @@ class AccountServiceTest {
 	void listWithoutFilterReturnsAllAccountsWithBalancesAndZeroWhenNoTransactions() {
 		Account withTransactions = account(1L, 0);
 		Account withoutTransactions = account(2L, 0);
-		when(accountRepository.findByUserId(USER_ID, PAGEABLE))
+		when(accountRepository.search(USER_ID, null, null, PAGEABLE))
 				.thenReturn(new PageImpl<>(List.of(withTransactions, withoutTransactions)));
 		when(accountRepository.findBalances(List.of(1L, 2L), true)).thenReturn(List.of(balance(1L, "150.50")));
 		AccountResponse first = response(1L);
@@ -80,30 +80,37 @@ class AccountServiceTest {
 		when(accountMapper.toResponse(withTransactions, new BigDecimal("150.50"))).thenReturn(first);
 		when(accountMapper.toResponse(withoutTransactions, AccountService.ZERO_BALANCE)).thenReturn(second);
 
-		Page<AccountResponse> result = service.list(null, true, PAGEABLE);
+		Page<AccountResponse> result = service.list(null, null, true, PAGEABLE);
 
 		assertThat(result.getContent()).containsExactly(first, second);
 	}
 
 	@Test
-	void listWithActiveFilterAndWithoutProjected() {
+	void listWithFiltersAndWithoutProjectedPassesTrimmedName() {
 		Account account = account(1L, 0);
-		when(accountRepository.findByUserIdAndActive(USER_ID, false, PAGEABLE))
+		when(accountRepository.search(USER_ID, false, "sav", PAGEABLE))
 				.thenReturn(new PageImpl<>(List.of(account)));
 		when(accountRepository.findBalances(List.of(1L), false)).thenReturn(List.of());
 		AccountResponse response = response(1L);
 		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
 
-		Page<AccountResponse> result = service.list(false, false, PAGEABLE);
+		Page<AccountResponse> result = service.list(false, "  sav ", false, PAGEABLE);
 
 		assertThat(result.getContent()).containsExactly(response);
 	}
 
 	@Test
-	void listWithNoAccountsSkipsBalanceQuery() {
-		when(accountRepository.findByUserId(USER_ID, PAGEABLE)).thenReturn(Page.empty());
+	void listWithBlankNameDoesNotFilterByName() {
+		when(accountRepository.search(USER_ID, null, null, PAGEABLE)).thenReturn(Page.empty());
 
-		Page<AccountResponse> result = service.list(null, true, PAGEABLE);
+		assertThat(service.list(null, "  ", true, PAGEABLE).getContent()).isEmpty();
+	}
+
+	@Test
+	void listWithNoAccountsSkipsBalanceQuery() {
+		when(accountRepository.search(USER_ID, null, null, PAGEABLE)).thenReturn(Page.empty());
+
+		Page<AccountResponse> result = service.list(null, null, true, PAGEABLE);
 
 		assertThat(result.getContent()).isEmpty();
 		verify(accountRepository, never()).findBalances(anyCollection(), anyBoolean());

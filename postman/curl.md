@@ -15,8 +15,9 @@ curl http://localhost:8082/api/v1/currencies
 ## Accounts
 
 ```bash
-# List accounts (all optional: active, includeProjected, page, size, sort)
-curl "http://localhost:8082/api/v1/accounts?active=true&includeProjected=true&page=0&size=20&sort=name,asc"
+# List accounts (all optional: active, name, includeProjected, page, size, sort)
+# name: part of the name, ignoring case and accents
+curl "http://localhost:8082/api/v1/accounts?active=true&name=sav&includeProjected=true&page=0&size=20&sort=name,asc"
 
 # Get account
 curl "http://localhost:8082/api/v1/accounts/1?includeProjected=true"

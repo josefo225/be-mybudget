@@ -51,7 +51,7 @@ class AccountControllerTest {
 	@Test
 	void listDefaultsToAllAccountsIncludingProjectedSortedByName() throws Exception {
 		PageRequest expected = PageRequest.of(0, 20, Sort.by("name"));
-		when(service.list(null, true, expected)).thenReturn(new PageImpl<>(List.of(RESPONSE), expected, 1));
+		when(service.list(null, null, true, expected)).thenReturn(new PageImpl<>(List.of(RESPONSE), expected, 1));
 
 		mockMvc.perform(get("/api/v1/accounts"))
 				.andExpect(status().isOk())
@@ -63,12 +63,13 @@ class AccountControllerTest {
 	@Test
 	void listPassesFilters() throws Exception {
 		PageRequest expected = PageRequest.of(0, 20, Sort.by("name"));
-		when(service.list(false, false, expected)).thenReturn(new PageImpl<>(List.of(), expected, 0));
+		when(service.list(false, "sav", false, expected)).thenReturn(new PageImpl<>(List.of(), expected, 0));
 
-		mockMvc.perform(get("/api/v1/accounts").param("active", "false").param("includeProjected", "false"))
+		mockMvc.perform(get("/api/v1/accounts").param("active", "false").param("name", "sav")
+				.param("includeProjected", "false"))
 				.andExpect(status().isOk());
 
-		verify(service).list(false, false, expected);
+		verify(service).list(false, "sav", false, expected);
 	}
 
 	@Test

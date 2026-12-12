@@ -25,6 +25,8 @@ as backend features are built.
   - `500` — unexpected server error.
 - **Pagination** uses Spring `Pageable`: query params `page` (from 0), `size` (default 20,
   max 100) and `sort` (e.g. `sort=date,desc`).
+- **Name search:** every list accepts an optional `name` filter that matches part of the
+  name, ignoring case and accents (`habitacion` finds `Habitación`). Blank = no filter.
 
 ## Error codes and translation
 
@@ -163,7 +165,7 @@ Response (`AccountResponse`):
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| `GET` | `/accounts` | — | Paged, sorted by `name` by default. Optional `active=true/false` filter (none = all) and `includeProjected` (default `true`). |
+| `GET` | `/accounts` | — | Paged, sorted by `name` by default. Optional `active=true/false` filter (none = all), `name` search and `includeProjected` (default `true`). |
 | `GET` | `/accounts/{id}` | — | Optional `includeProjected` (default `true`). |
 | `POST` | `/accounts` | `{ name, currencyCode, accountType, bank? }` | `201`. New accounts are active with balance 0. Unknown currency → `422`. |
 | `PUT` | `/accounts/{id}` | `{ name, accountType, bank?, version }` | Edits the details. The currency can't change. Send all fields. |

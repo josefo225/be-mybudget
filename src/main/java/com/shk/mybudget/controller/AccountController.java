@@ -35,9 +35,10 @@ public class AccountController {
 
 	@GetMapping
 	PagedModel<AccountResponse> list(@RequestParam(required = false) Boolean active,
+			@RequestParam(required = false) String name,
 			@RequestParam(defaultValue = "true") boolean includeProjected,
 			@SortDefault(sort = "name") Pageable pageable) {
-		return new PagedModel<>(accountService.list(active, includeProjected, pageable));
+		return new PagedModel<>(accountService.list(active, name, includeProjected, pageable));
 	}
 
 	@GetMapping("/{id}")

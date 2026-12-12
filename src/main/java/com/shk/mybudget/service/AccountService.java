@@ -50,11 +50,11 @@ public class AccountService {
 
 	/**
 	 * @param active optional filter: {@code null} returns open and closed accounts
+	 * @param name   optional filter: part of the name, ignoring case and accents; blank = none
 	 */
-	public Page<AccountResponse> list(Boolean active, boolean includeProjected, Pageable pageable) {
-		Page<Account> accounts = active == null
-				? accountRepository.findByUserId(currentUser.id(), pageable)
-				: accountRepository.findByUserIdAndActive(currentUser.id(), active, pageable);
+	public Page<AccountResponse> list(Boolean active, String name, boolean includeProjected, Pageable pageable) {
+		String search = name == null || name.isBlank() ? null : name.strip();
+		Page<Account> accounts = accountRepository.search(currentUser.id(), active, search, pageable);
 		Map<Long, BigDecimal> balances = balances(accounts.getContent(), includeProjected);
 		return accounts.map(account -> toResponse(account, balances));
 	}
