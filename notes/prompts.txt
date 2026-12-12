@@ -49,6 +49,8 @@ Todas estas entidades deben tener informacion de audtoria como creado, modificad
 Ves alguna mejora a este modelo?
 
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+prompt generado por gemini como primer input para claude
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 Actúa como un arquitecto de software senior. Diseña y construye la base de una aplicación de finanzas personales con un enfoque pragmático (sin sobreingeniería innecesaria): un backend RESTful principal en Java + Spring Boot + Gradle, un subproyecto dedicado de autenticación/seguridad (JWT + refresh token / OAuth2), base de datos PostgreSQL, y un frontend web en React + TypeScript preparado para iOS y Android mediante Capacitor.
 
 ### 1. Arquitectura General y Estilo
@@ -83,12 +85,12 @@ Organizar por tipo de uso:
 ### 5. Capacidades Clave
 - **Dominio base:** Cuentas, transferencias atómicas entre cuentas, ingresos/gastos, categorías, presupuestos con alertas de umbral y resúmenes/reportes (con multimoneda aterrizada en la fase de entidades).
 
-Entrega primero un resumen ejecutivo de la arquitectura y luego el código base inicial ordenado por los paquetes indicados.
+Con todo esto no quiero que escribas codigo, Entrega primero un resumen ejecutivo de la arquitectura, lista de los cambios que ocupa el proyecto para adaptarse, cualquier duda sobre todos los puntos que te indico puedes preguntarme antes de generar estos resultados que te pedi antes.
 
-Ademas crea un archivo md para que utilices de contexto en este proyecto, en el que detalles todo lo relevante para que en los proximos pasos realices el proceso de desarrollo con todo lo requerido
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Ahora crea un archivo md para que utilices de contexto en este proyecto, en el que detalles todo lo relevante para que en los proximos pasos realices el proceso de desarrollo con todo lo requerido
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-
-
-Montar CRUD siguiendo el standar RESTFull para cada una de estas entidades exepto Moneda
-Para configuracion solo crea hasta la capa de servicio.
-
+Montar CRUD siguiendo el standar RESTFull para cada una de estas entidades exepto Moneda, Para configuracion solo crea hasta la capa de servicio.
+lista de tareas a implementar solo para el backend
+third add new status INITIAL
