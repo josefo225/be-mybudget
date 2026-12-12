@@ -1,0 +1,122 @@
+package com.shk.mybudget.service;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.shk.mybudget.config.CurrentUser;
+import com.shk.mybudget.dto.AccountActiveRequest;
+import com.shk.mybudget.dto.AccountCreateRequest;
+import com.shk.mybudget.dto.AccountMapper;
+import com.shk.mybudget.dto.AccountResponse;
+import com.shk.mybudget.dto.AccountUpdateRequest;
+import com.shk.mybudget.entity.Account;
+import com.shk.mybudget.entity.Currency;
+import com.shk.mybudget.exception.BusinessRuleException;
+import com.shk.mybudget.exception.ResourceNotFoundException;
+import com.shk.mybudget.repository.AccountBalance;
+import com.shk.mybudget.repository.AccountRepository;
+import com.shk.mybudget.repository.CurrencyRepository;
+
+/**
+ * The current user's accounts. Balances are derived from transactions on every read.
+ */
+@Service
+@Transactional(readOnly = true)
+public class AccountService {
+
+	private final AccountRepository accountRepository;
+	private final CurrencyRepository currencyRepository;
+	private final AccountMapper accountMapper;
+	private final CurrentUser currentUser;
+
+	public AccountService(AccountRepository accountRepository, CurrencyRepository currencyRepository,
+			AccountMapper accountMapper, CurrentUser currentUser) {
+		this.accountRepository = accountRepository;
+		this.currencyRepository = currencyRepository;
+		this.accountMapper = accountMapper;
+		this.currentUser = currentUser;
+	}
+
+	/**
+	 * @param active optional filter: {@code null} returns open and closed accounts
+	 */
+	public Page<AccountResponse> list(Boolean active, boolean includeProjected, Pageable pageable) {
+		Page<Account> accounts = active == null
+				? accountRepository.findByUserId(currentUser.id(), pageable)
+				: accountRepository.findByUserIdAndActive(currentUser.id(), active, pageable);
+		Map<Long, BigDecimal> balances = balances(accounts.getContent(), includeProjected);
+		return accounts.map(account -> toResponse(account, balances));
+	}
+
+	public AccountResponse get(Long id, boolean includeProjected) {
+		Account account = find(id);
+		return toResponse(account, balances(List.of(account), includeProjected));
+	}
+
+	@Transactional
+	public AccountResponse create(AccountCreateRequest request) {
+		Currency currency = currencyRepository.findByCode(request.currencyCode())
+				.orElseThrow(() -> new BusinessRuleException("Unknown currency: " + request.currencyCode()));
+		Account account = accountMapper.toEntity(request);
+		account.setUserId(currentUser.id());
+		account.setCurrency(currency);
+		account.setActive(true);
+		// A new account has no transactions yet.
+		return accountMapper.toResponse(accountRepository.save(account), BigDecimal.ZERO);
+	}
+
+	@Transactional
+	public AccountResponse update(Long id, AccountUpdateRequest request) {
+		Account account = find(id);
+		checkVersion(account, request.version());
+		accountMapper.update(request, account);
+		return save(account);
+	}
+
+	@Transactional
+	public AccountResponse changeActive(Long id, AccountActiveRequest request) {
+		Account account = find(id);
+		checkVersion(account, request.version());
+		account.setActive(request.active());
+		return save(account);
+	}
+
+	private Account find(Long id) {
+		return accountRepository.findByIdAndUserId(id, currentUser.id())
+				.orElseThrow(() -> new ResourceNotFoundException("Account", id));
+	}
+
+	/** The client must send the version it loaded; otherwise someone changed it meanwhile. */
+	private void checkVersion(Account account, long requestVersion) {
+		if (account.getVersion() != requestVersion) {
+			throw new ObjectOptimisticLockingFailureException(Account.class, account.getId());
+		}
+	}
+
+	/** Flushes so the response carries the new version. */
+	private AccountResponse save(Account account) {
+		Account saved = accountRepository.saveAndFlush(account);
+		return toResponse(saved, balances(List.of(saved), true));
+	}
+
+	private Map<Long, BigDecimal> balances(List<Account> accounts, boolean includeProjected) {
+		if (accounts.isEmpty()) {
+			return Map.of();
+		}
+		List<Long> ids = accounts.stream().map(Account::getId).toList();
+		return accountRepository.findBalances(ids, includeProjected).stream()
+				.collect(Collectors.toMap(AccountBalance::getAccountId, AccountBalance::getBalance));
+	}
+
+	private AccountResponse toResponse(Account account, Map<Long, BigDecimal> balances) {
+		return accountMapper.toResponse(account, balances.getOrDefault(account.getId(), BigDecimal.ZERO));
+	}
+}

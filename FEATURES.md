@@ -13,9 +13,10 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       for all features: `mybudget` schema, `user_id` (account, category, budget, configuration)
       and `version` columns, budget and recurring transaction tables, no triggers.
       Add `compose.yaml` to run PostgreSQL locally in Docker.
-- [ ] **Accounts:** CRUD, with the balance derived from transactions.
+- [x] **Accounts:** CRUD, with the balance derived from transactions.
 - [ ] **Categories:** CRUD, hierarchy (parent/child).
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
+      Initial balance of an account as an `INITIAL` transaction.
 - [ ] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
 - [ ] **Budgets:** a user can have several budgets, each with a unique name, a period
       (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
