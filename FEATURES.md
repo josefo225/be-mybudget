@@ -9,15 +9,22 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] **Project setup:** clean the Gradle build (remove the `auth-server` include, Flyway and
       security dependencies), base packages, Problem Details handler, CORS, `CurrentUser`,
       unit tests.
-- [ ] **Database script:** translate `sql/script.sql` to English, create the `mybudget` schema,
-      add `user_id` (account, category, budget, configuration) and `version` columns.
+- [x] **Database script:** translate `sql/script.sql` to English and make it the full schema
+      for all features: `mybudget` schema, `user_id` (account, category, budget, configuration)
+      and `version` columns, budget and recurring transaction tables, no triggers.
       Add `compose.yaml` to run PostgreSQL locally in Docker.
 - [ ] **Accounts:** CRUD, with the balance derived from transactions.
-- [ ] **Categories:** CRUD, hierarchy (parent/child), income/expense kind.
+- [ ] **Categories:** CRUD, hierarchy (parent/child).
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
 - [ ] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
-- [ ] **Budgets:** per category and period, planned vs spent (no alerts).
-- [ ] **Recurring transactions:** rules that create `PROJECTED` transactions.
+- [ ] **Budgets:** a user can have several budgets, each with a unique name, a period
+      (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
+      chooses a start date (not stored); the backend sums the transactions in that period by
+      category and shows each budget category as under, at or over budget (no alerts).
+      To decide: does a child category count toward its parent, which statuses count as
+      spent, and conversion to the budget's currency with each transaction's exchange rate.
+- [ ] **Recurring transactions:** rules that create `PROJECTED` transactions. The rule has no
+      exchange rate: it is an input parameter when a transaction from the rule is saved.
 - [ ] **Reports:** summaries by period, category and account.
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
 - [ ] **Auth server:** simple login, JWT + rotating refresh token, own `auth` schema and script.
