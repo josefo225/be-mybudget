@@ -13,6 +13,16 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
    - If a new feature is discovered during a session, add it to `FEATURES.md` (backlog)
      and to the session's todo list. Do not start it until the current one is finished.
 
+## Working rules
+
+- **Approval before any file change.** Before creating or modifying any file, describe what
+  will be done. For several changes, give a numbered task list. Implement only after the user
+  approves it. Unrelated or additional changes found along the way need a new approval.
+
+- **Temporary fixes are hardcoded** with a `TEMPORARY:` comment that explains what replaces
+  them and when. Configuration properties and environment variables are only for settings
+  that will stay.
+
 ## Project decisions
 
 - **App name:** `mybudget`. Base package `com.shk.mybudget`, organized by layer:
@@ -29,11 +39,14 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   per user). Transactions and transfers belong to the user through
   their account and have no `user_id` column.
 - **Security:** none for now. The API is called directly. The current user comes from a
-  single `CurrentUser` component that returns a configured fixed UUID. When security is
+  single `CurrentUser` component that returns a hardcoded temporary UUID. When security is
   added, only that component changes. Do not expose the API publicly in this state.
 - **Auth (future feature):** a separate `auth-server` subproject, not created yet. Simple
   login, no social login. Its tables will be in their own `auth` schema in the same
   database, with their own script. Do not add foreign keys from `mybudget` tables to `auth` tables.
-- **Testing:** JUnit 5 + Mockito for unit tests. Testcontainers (PostgreSQL) for
-  integration tests, loading `sql/script.sql`.
+- **Testing:** all generated code must have **unit tests** (JUnit 5 + Mockito). A unit test
+  is simple and checks only the class under test; every dependency is mocked. Classes with no
+  logic (records, DTOs, exception classes that only hold a message) don't need their own test.
+  Integration tests (whole system, Testcontainers + PostgreSQL) are a future feature and are
+  not written for now.
 - **Frontend:** separate project (React + TypeScript + Capacitor). Not part of this repo.

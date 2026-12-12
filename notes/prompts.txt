@@ -90,8 +90,7 @@ Con todo esto no quiero que escribas codigo, Entrega primero un resumen ejecutiv
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 Ahora crea un archivo md para que utilices de contexto en este proyecto, en el que detalles todo lo relevante para que en los proximos pasos realices el proceso de desarrollo con todo lo requerido
 ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Montar CRUD siguiendo el standar RESTFull para cada una de estas entidades exepto Moneda, Para configuracion solo crea hasta la capa de servicio.
 lista de tareas a implementar solo para el backend
-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-Montar CRUD siguiendo el standar RESTFull para cada una de estas entidades exepto Moneda
-Para configuracion solo crea hasta la capa de servicio.
 third add new status INITIAL

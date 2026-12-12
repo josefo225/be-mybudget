@@ -4,40 +4,17 @@ plugins {
 	alias(libs.plugins.spring.dependency.management)
 }
 
-allprojects {
-	group = 'com.shk'
-	version = '0.0.1-SNAPSHOT'
+group = 'com.shk'
+version = '0.0.1-SNAPSHOT'
 
-	repositories {
-		mavenCentral()
-	}
-}
-
-subprojects {
-	apply plugin: 'java'
-
-	java {
-		toolchain {
-			languageVersion = JavaLanguageVersion.of(25)
-		}
-	}
-
-	tasks.withType(JavaCompile).configureEach {
-		options.compilerArgs += ['-parameters']
-	}
-
-	tasks.named('test') {
-		useJUnitPlatform()
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Root project: finance REST API (resource server)
-// ---------------------------------------------------------------------------
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(25)
 	}
+}
+
+repositories {
+	mavenCentral()
 }
 
 dependencies {
@@ -45,20 +22,13 @@ dependencies {
 	implementation libs.spring.boot.starter.actuator
 	implementation libs.spring.boot.starter.validation
 	implementation libs.spring.boot.starter.data.jpa
-	implementation libs.spring.boot.starter.flyway
-	implementation libs.spring.boot.starter.oauth2.resource.server
 	implementation libs.springdoc.openapi.webmvc.ui
 	implementation libs.mapstruct
-	runtimeOnly libs.flyway.database.postgresql
 	runtimeOnly libs.postgresql
 	annotationProcessor libs.mapstruct.processor
 
 	testImplementation libs.spring.boot.starter.test
 	testImplementation libs.spring.boot.starter.webmvc.test
-	testImplementation libs.spring.boot.testcontainers
-	testImplementation libs.spring.security.test
-	testImplementation libs.testcontainers.junit.jupiter
-	testImplementation libs.testcontainers.postgresql
 	testRuntimeOnly libs.junit.platform.launcher
 }
 
