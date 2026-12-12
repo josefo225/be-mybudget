@@ -9,7 +9,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [x] **Project setup:** clean the Gradle build (remove the `auth-server` include, Flyway and
       security dependencies), base packages, Problem Details handler, CORS, `CurrentUser`,
       unit tests.
-- [ ] **Database script:** translate `sql/script.sql` to English, create the `mybudget` schema,
+- [~] **Database script:** translate `sql/script.sql` to English, create the `mybudget` schema,
       add `user_id` (account, category, budget, configuration) and `version` columns.
       Add `compose.yaml` to run PostgreSQL locally in Docker.
 - [ ] **Accounts:** CRUD, with the balance derived from transactions.

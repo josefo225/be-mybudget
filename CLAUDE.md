@@ -19,6 +19,12 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   will be done. For several changes, give a numbered task list. Implement only after the user
   approves it. Unrelated or additional changes found along the way need a new approval.
 
+- **One branch per feature.** Never work on `main`. Before starting a new feature, check
+  whether `main` has changes to pull from `origin`; if it does, ask the user before pulling.
+  Then suggest a branch name (`feature/NNN-short-name`, numbered in sequence) and ask the
+  user to confirm it. Once confirmed, create the branch from `main` and do all the feature's
+  work there.
+
 - **Git responsibilities.** Never commit: commits are the user's responsibility. Pushing and
   creating pull requests are Claude's, only when the user asks:
   - Push only what the user has committed; if there are uncommitted changes, warn before pushing.
