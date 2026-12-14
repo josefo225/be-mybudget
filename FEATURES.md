@@ -34,8 +34,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       a separate management port (8092 = API port + 10; the API runs on 8082), health details
       locally only, build info in `/actuator/info`, histogram buckets for request durations.
       No Prometheus/Grafana containers, custom metrics or tracing for now.
-- [x] **Configuration:** let each user see and set their settings (name/value pairs in
-      `configuration`), starting with the base currency (needed by transactions and budgets):
+- [x] **Configuration:** let each user see and set their settings (name/value pairs with an
+      optional description in `configuration`), starting with the base currency (needed by transactions and budgets):
       set once at signup, no default (the `default-base-currency` property is removed), can't
       be changed yet.
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
@@ -59,6 +59,8 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       Runs on port 8081 (the mybudget API runs on 8082).
       Signup also sets the user's base currency (`POST /configuration` in mybudget, required
       before using the app).
+      Users are soft deleted (inactive, can't log in); their mybudget data stays, so no
+      cross-schema delete is needed.
 - [ ] **Integration tests:** test the whole system against a real PostgreSQL with
       Testcontainers (needs Docker), loading `sql/script.sql`. Implemented later.
 - [ ] **Monitoring dashboards:** Prometheus and Grafana containers in `compose.yaml`

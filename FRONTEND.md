@@ -236,7 +236,8 @@ There is no delete: categories are closed. `name` max 120 characters, `descripti
 
 ### Configuration
 
-The user's settings, as `{ name, value, version }` with `value` as text. Known names:
+The user's settings, as `{ name, value, description, version }` with `value` as text and an
+optional `description` written by the user (`null` when not given). Known names:
 
 - `baseCurrency` — ISO 4217 code of the user's base currency (pick it from `GET /currencies`).
   **No default.** It is set once, as part of signup: if `GET /configuration` has no
@@ -247,8 +248,8 @@ The user's settings, as `{ name, value, version }` with `value` as text. Known n
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `GET` | `/configuration` | — | The user's stored settings, sorted by name: a plain array, **not paged**. `[]` = signup not finished. |
-| `POST` | `/configuration` | `{ name, value }` | `201`. Sets a setting once. `422`: `configuration.unknown`, `configuration.alreadySet`, `currency.unknown`. `name` max 100 characters, `value` max 500. |
+| `POST` | `/configuration` | `{ name, value, description? }` | `201`. Sets a setting once. `422`: `configuration.unknown`, `configuration.alreadySet`, `currency.unknown`. `name` max 100 characters, `value` max 500, `description` max 255 (blank is saved as `null`). |
 
 ```json
-[ { "name": "baseCurrency", "value": "USD", "version": 0 } ]
+[ { "name": "baseCurrency", "value": "USD", "description": "Main currency", "version": 0 } ]
 ```

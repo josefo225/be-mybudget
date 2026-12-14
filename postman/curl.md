@@ -96,10 +96,10 @@ changed yet.
 # List settings (not paged; [] = base currency not set yet)
 curl http://localhost:8082/api/v1/configuration
 
-# Set the base currency (once; again returns 422 configuration.alreadySet)
+# Set the base currency (once; again returns 422 configuration.alreadySet; description optional)
 curl -X POST http://localhost:8082/api/v1/configuration \
   -H "Content-Type: application/json" \
-  -d '{"name": "baseCurrency", "value": "USD"}'
+  -d '{"name": "baseCurrency", "value": "USD", "description": "Main currency"}'
 ```
 
 ## Monitoring

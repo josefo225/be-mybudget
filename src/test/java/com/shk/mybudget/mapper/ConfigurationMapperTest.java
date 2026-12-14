@@ -16,23 +16,27 @@ class ConfigurationMapperTest {
 	private final ConfigurationMapper mapper = Mappers.getMapper(ConfigurationMapper.class);
 
 	@Test
-	void toResponseMapsNameValueAndVersion() {
+	void toResponseMapsNameValueDescriptionAndVersion() {
 		Configuration configuration = new Configuration();
 		configuration.setId(5L);
 		configuration.setUserId(UUID.randomUUID());
 		configuration.setName("baseCurrency");
 		configuration.setValue("USD");
+		configuration.setDescription("Main currency");
 		configuration.setVersion(2);
 
-		assertThat(mapper.toResponse(configuration)).isEqualTo(new ConfigurationResponse("baseCurrency", "USD", 2));
+		assertThat(mapper.toResponse(configuration))
+				.isEqualTo(new ConfigurationResponse("baseCurrency", "USD", "Main currency", 2));
 	}
 
 	@Test
-	void toEntityCopiesNameAndValueOnly() {
-		Configuration configuration = mapper.toEntity(new ConfigurationCreateRequest("baseCurrency", "EUR"));
+	void toEntityCopiesNameValueAndDescriptionOnly() {
+		Configuration configuration = mapper.toEntity(
+				new ConfigurationCreateRequest("baseCurrency", "EUR", "Main currency"));
 
 		assertThat(configuration.getName()).isEqualTo("baseCurrency");
 		assertThat(configuration.getValue()).isEqualTo("EUR");
+		assertThat(configuration.getDescription()).isEqualTo("Main currency");
 		assertThat(configuration.getId()).isNull();
 		assertThat(configuration.getUserId()).isNull();
 		assertThat(configuration.getVersion()).isZero();

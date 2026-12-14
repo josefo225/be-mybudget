@@ -56,7 +56,7 @@ class ConfigurationServiceTest {
 	@Test
 	void listReturnsTheUsersSettings() {
 		Configuration stored = configuration("baseCurrency", "USD");
-		ConfigurationResponse response = new ConfigurationResponse("baseCurrency", "USD", 0);
+		ConfigurationResponse response = new ConfigurationResponse("baseCurrency", "USD", null, 0);
 		when(configurationRepository.findByUserIdOrderByName(USER_ID)).thenReturn(List.of(stored));
 		when(configurationMapper.toResponse(stored)).thenReturn(response);
 
@@ -72,9 +72,9 @@ class ConfigurationServiceTest {
 
 	@Test
 	void createSavesBaseCurrencyForTheUser() {
-		ConfigurationCreateRequest request = new ConfigurationCreateRequest("baseCurrency", "EUR");
+		ConfigurationCreateRequest request = new ConfigurationCreateRequest("baseCurrency", "EUR", null);
 		Configuration mapped = configuration("baseCurrency", "EUR");
-		ConfigurationResponse response = new ConfigurationResponse("baseCurrency", "EUR", 0);
+		ConfigurationResponse response = new ConfigurationResponse("baseCurrency", "EUR", null, 0);
 		when(configurationRepository.existsByUserIdAndName(USER_ID, "baseCurrency")).thenReturn(false);
 		when(currencyRepository.findByCode("EUR")).thenReturn(Optional.of(currency("EUR")));
 		when(configurationMapper.toEntity(request)).thenReturn(mapped);
@@ -87,7 +87,7 @@ class ConfigurationServiceTest {
 
 	@Test
 	void createRejectsUnknownSettingName() {
-		assertThatThrownBy(() -> service.create(new ConfigurationCreateRequest("theme", "dark")))
+		assertThatThrownBy(() -> service.create(new ConfigurationCreateRequest("theme", "dark", null)))
 				.isInstanceOfSatisfying(BusinessRuleException.class, ex -> {
 					assertThat(ex.getCode()).isEqualTo("configuration.unknown");
 					assertThat(ex.getArgs()).isEqualTo(Map.of("name", "theme"));
@@ -99,7 +99,7 @@ class ConfigurationServiceTest {
 	void createRejectsSettingThatIsAlreadySet() {
 		when(configurationRepository.existsByUserIdAndName(USER_ID, "baseCurrency")).thenReturn(true);
 
-		assertThatThrownBy(() -> service.create(new ConfigurationCreateRequest("baseCurrency", "EUR")))
+		assertThatThrownBy(() -> service.create(new ConfigurationCreateRequest("baseCurrency", "EUR", null)))
 				.isInstanceOfSatisfying(BusinessRuleException.class, ex -> {
 					assertThat(ex.getCode()).isEqualTo("configuration.alreadySet");
 					assertThat(ex.getArgs()).isEqualTo(Map.of("name", "baseCurrency"));
@@ -112,7 +112,7 @@ class ConfigurationServiceTest {
 		when(configurationRepository.existsByUserIdAndName(USER_ID, "baseCurrency")).thenReturn(false);
 		when(currencyRepository.findByCode("ZZZ")).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> service.create(new ConfigurationCreateRequest("baseCurrency", "ZZZ")))
+		assertThatThrownBy(() -> service.create(new ConfigurationCreateRequest("baseCurrency", "ZZZ", null)))
 				.isInstanceOfSatisfying(BusinessRuleException.class, ex -> {
 					assertThat(ex.getCode()).isEqualTo("currency.unknown");
 					assertThat(ex.getArgs()).isEqualTo(Map.of("currencyCode", "ZZZ"));

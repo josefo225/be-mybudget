@@ -25,7 +25,8 @@ import com.shk.mybudget.service.ConfigurationService;
 
 class ConfigurationControllerTest {
 
-	private static final ConfigurationResponse RESPONSE = new ConfigurationResponse("baseCurrency", "USD", 0);
+	private static final ConfigurationResponse RESPONSE = new ConfigurationResponse("baseCurrency", "USD",
+			"Main currency", 0);
 
 	private ConfigurationService service;
 	private MockMvc mockMvc;
@@ -44,18 +45,42 @@ class ConfigurationControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[0].name").value("baseCurrency"))
 				.andExpect(jsonPath("$[0].value").value("USD"))
+				.andExpect(jsonPath("$[0].description").value("Main currency"))
 				.andExpect(jsonPath("$[0].version").value(0));
 	}
 
 	@Test
 	void createReturns201() throws Exception {
-		when(service.create(new ConfigurationCreateRequest("baseCurrency", "USD"))).thenReturn(RESPONSE);
+		when(service.create(new ConfigurationCreateRequest("baseCurrency", "USD", "Main currency")))
+				.thenReturn(RESPONSE);
+
+		mockMvc.perform(post("/api/v1/configuration").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"baseCurrency\",\"value\":\"USD\",\"description\":\"Main currency\"}"))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.name").value("baseCurrency"))
+				.andExpect(jsonPath("$.value").value("USD"))
+				.andExpect(jsonPath("$.description").value("Main currency"));
+	}
+
+	@Test
+	void createWithoutDescriptionPassesNull() throws Exception {
+		when(service.create(new ConfigurationCreateRequest("baseCurrency", "USD", null))).thenReturn(RESPONSE);
 
 		mockMvc.perform(post("/api/v1/configuration").contentType(MediaType.APPLICATION_JSON)
 				.content("{\"name\":\"baseCurrency\",\"value\":\"USD\"}"))
-				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.name").value("baseCurrency"))
-				.andExpect(jsonPath("$.value").value("USD"));
+				.andExpect(status().isCreated());
+
+		verify(service).create(new ConfigurationCreateRequest("baseCurrency", "USD", null));
+	}
+
+	@Test
+	void createWithTooLongDescriptionReturns400() throws Exception {
+		mockMvc.perform(post("/api/v1/configuration").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"name\":\"baseCurrency\",\"value\":\"USD\",\"description\":\"" + "a".repeat(256) + "\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.description.code").value("Size"))
+				.andExpect(jsonPath("$.errors.description.args.max").value(255));
+		verify(service, never()).create(any());
 	}
 
 	@Test
