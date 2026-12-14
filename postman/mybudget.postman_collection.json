@@ -6,6 +6,7 @@
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:8082/api/v1" },
+    { "key": "managementUrl", "value": "http://localhost:8092/actuator" },
     { "key": "accountId", "value": "1" },
     { "key": "categoryId", "value": "1" },
     { "key": "parentCategoryId", "value": "1" }
@@ -253,6 +254,47 @@
               "path": ["categories", "{{categoryId}}", "active"]
             },
             "description": "Reopens only this category; its parent must be open (422 category.parentInactive)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Monitoring",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{managementUrl}}/health",
+              "host": ["{{managementUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Status UP/DOWN. Details (database, disk) only with the local profile."
+          }
+        },
+        {
+          "name": "Info",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{managementUrl}}/info",
+              "host": ["{{managementUrl}}"],
+              "path": ["info"]
+            },
+            "description": "Build info: name, version, build time."
+          }
+        },
+        {
+          "name": "Prometheus metrics",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{managementUrl}}/prometheus",
+              "host": ["{{managementUrl}}"],
+              "path": ["prometheus"]
+            },
+            "description": "All metrics in Prometheus format, e.g. http_server_requests_seconds_count/sum/max per method, uri, status. Average = sum / count."
           }
         }
       ]

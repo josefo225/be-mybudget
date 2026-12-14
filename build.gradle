@@ -13,6 +13,11 @@ java {
 	}
 }
 
+// Name, version and build time in /actuator/info.
+springBoot {
+	buildInfo()
+}
+
 repositories {
 	mavenCentral()
 }
@@ -25,6 +30,7 @@ dependencies {
 	implementation libs.springdoc.openapi.webmvc.ui
 	implementation libs.mapstruct
 	runtimeOnly libs.postgresql
+	runtimeOnly libs.micrometer.registry.prometheus
 	annotationProcessor libs.mapstruct.processor
 
 	testImplementation libs.spring.boot.starter.test
