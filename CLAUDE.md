@@ -122,6 +122,16 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **Auth (future feature):** a separate `auth-server` subproject, not created yet. Simple
   login, no social login. Its tables will be in their own `auth` schema in the same
   database, with their own script. Do not add foreign keys from `mybudget` tables to `auth` tables.
+- **Logging:** `RequestLoggingFilter` gives each request an id (`X-Request-Id`, the client's
+  if valid, otherwise a UUID) in the MDC, the response header and every Problem Details
+  (`requestId`), and writes one INFO access line per request: method, path (never the query
+  string), status, error code, duration. Levels: ERROR for 500 (with stack trace), WARN for
+  409, INFO for writes in services with **ids only** (`Account created: id=5`), DEBUG for
+  details. At INFO and above, never log private data (names, amounts, descriptions, request
+  bodies, database messages with values). DEBUG and TRACE are only enabled by the `local`
+  profile (`application-local.properties`, set by `bootRun`), which also logs request bodies
+  and SQL with values: never use it in production. JSON logs (ECS): environment variable
+  `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
 - **Testing:** all generated code must have **unit tests** (JUnit 5 + Mockito). A unit test
   is simple and checks only the class under test; every dependency is mocked. Classes with no
   logic (records, DTOs, exception classes that only hold a message) don't need their own test.

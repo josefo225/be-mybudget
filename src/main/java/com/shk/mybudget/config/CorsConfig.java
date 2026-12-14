@@ -22,6 +22,8 @@ public class CorsConfig implements WebMvcConfigurer {
 				.allowedOrigins(properties.cors().allowedOrigins().toArray(String[]::new))
 				.allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 				.allowedHeaders("*")
+				// Lets the browser app read the request id, to show it with an error.
+				.exposedHeaders(RequestLoggingFilter.REQUEST_ID_HEADER)
 				.maxAge(3600);
 	}
 }

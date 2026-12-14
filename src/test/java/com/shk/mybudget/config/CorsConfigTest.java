@@ -30,6 +30,7 @@ class CorsConfigTest {
 		verify(registration).allowedOrigins("http://localhost:5173", "capacitor://localhost");
 		verify(registration).allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
 		verify(registration).allowedHeaders("*");
+		verify(registration).exposedHeaders("X-Request-Id");
 		verify(registration).maxAge(3600);
 	}
 }

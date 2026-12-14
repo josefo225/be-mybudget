@@ -27,6 +27,12 @@ as backend features are built.
   max 100) and `sort` (e.g. `sort=date,desc`).
 - **Name search:** every list accepts an optional `name` filter that matches part of the
   name, ignoring case and accents (`habitacion` finds `Habitación`). Blank = no filter.
+- **Request id:** every response has an `X-Request-Id` header (exposed to the browser by
+  CORS), and every error body has the same value as `requestId`. The client may send its
+  own `X-Request-Id` (e.g. a UUID per request, up to 64 characters of `A-Z a-z 0-9 . _ -`);
+  any other value is replaced by one the server generates. Log it with every error and show
+  it in error screens or bug reports ("Error id: …"), so a problem can be found in the
+  server logs.
 
 ## Error codes and translation
 
@@ -35,13 +41,16 @@ using the `code` of the error (never by parsing the English text):
 
 ```json
 { "status": 422, "title": "Unprocessable Content", "detail": "Unknown currency: EUR",
-  "code": "currency.unknown", "args": { "currencyCode": "EUR" } }
+  "code": "currency.unknown", "args": { "currencyCode": "EUR" },
+  "requestId": "3f1c2a9e-7b4d-4c1e-9a2f-5d6e8b0c1a23" }
 ```
 
 - `code` — stable key to look up in the frontend's language files.
 - `args` — values to insert in the translated message (only when the message has them).
 - `detail` — English text; use it only as a fallback for a code the frontend doesn't know
   yet (and log that code).
+- `requestId` — the request's id, also in the `X-Request-Id` header (see *API basics*).
+  Not translated; show it as a reference for support.
 
 Validation errors (`request.validation`) list each invalid field with the rule that failed
 and its limits, to show next to the field:

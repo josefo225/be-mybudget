@@ -5,6 +5,10 @@ one into Postman (Import > Raw text). Base URL: `http://localhost:8082/api/v1`.
 
 Money is always sent and received as strings (e.g. `"150.25"`).
 
+Every response has an `X-Request-Id` header (and errors a `requestId`) to find the request
+in the server logs. To choose it yourself, add e.g. `-H 'X-Request-Id: my-test-1'` (up to 64
+characters of `A-Z a-z 0-9 . _ -`). Add `-i` to curl to see the response headers.
+
 On Windows (Git Bash), `-d '...'` sends accented text (e.g. `Habitación`) in the Windows code
 page, not UTF-8, and the API answers `400`. Put such bodies in a UTF-8 file and send it with
 `--data-binary @body.json`.

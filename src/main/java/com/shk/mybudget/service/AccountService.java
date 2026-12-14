@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -34,6 +36,8 @@ public class AccountService {
 
 	/** Balance of an account without transactions, with the same scale as NUMERIC(19,4). */
 	static final BigDecimal ZERO_BALANCE = BigDecimal.ZERO.setScale(4);
+
+	private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
 	private final AccountRepository accountRepository;
 	private final CurrencyRepository currencyRepository;
@@ -73,8 +77,10 @@ public class AccountService {
 		account.setUserId(currentUser.id());
 		account.setCurrency(currency);
 		account.setActive(true);
+		Account saved = accountRepository.save(account);
+		log.info("Account created: id={}", saved.getId());
 		// A new account has no transactions yet.
-		return accountMapper.toResponse(accountRepository.save(account), ZERO_BALANCE);
+		return accountMapper.toResponse(saved, ZERO_BALANCE);
 	}
 
 	@Transactional
@@ -82,7 +88,9 @@ public class AccountService {
 		Account account = find(id);
 		checkVersion(account, request.version());
 		accountMapper.update(request, account);
-		return save(account);
+		AccountResponse response = save(account);
+		log.info("Account updated: id={}", id);
+		return response;
 	}
 
 	@Transactional
@@ -90,7 +98,9 @@ public class AccountService {
 		Account account = find(id);
 		checkVersion(account, request.version());
 		account.setActive(request.active());
-		return save(account);
+		AccountResponse response = save(account);
+		log.info("Account {}: id={}", request.active() ? "reopened" : "closed", id);
+		return response;
 	}
 
 	private Account find(Long id) {

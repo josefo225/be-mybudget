@@ -23,11 +23,13 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       endpoint with `active` and `name` filters (matches with their ancestors). Also adds the
       `name` filter (case- and accent-insensitive, `unaccent`) to every CRUD list, starting
       with accounts.
-- [ ] **Logging:** request id filter (`X-Request-Id` in, generated if missing, in the MDC and
+- [x] **Logging:** request id filter (`X-Request-Id` in, generated if missing, in the MDC and
       in the response header), one access log line per request (method, path, status,
       duration), `requestId` in Problem Details, JSON structured logs (Spring Boot ECS) enabled
       by an environment variable, level rules (ERROR 500, WARN 409, INFO writes with ids only),
       never log amounts, descriptions or request bodies.
+      Error code in the access line. A `local` profile (set by `bootRun`) adds DEBUG logs,
+      request bodies and SQL with values, for local debugging only.
 - [ ] **Monitoring:** `micrometer-registry-prometheus` with `/actuator/prometheus`, actuator on
       a separate management port (8083; the API runs on 8082), health details locally only, build info in
       `/actuator/info`. No Prometheus/Grafana containers, custom metrics or tracing for now.

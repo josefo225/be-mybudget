@@ -6,7 +6,11 @@ import static org.mockito.Mockito.when;
 
 import java.util.Map;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyReferenceException;
@@ -24,8 +28,16 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.context.request.ServletWebRequest;
 
+import com.shk.mybudget.config.RequestLoggingFilter;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.validation.Validation;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -160,6 +172,80 @@ class GlobalExceptionHandlerTest {
 		assertThat(errors.get("currencyCode"))
 				.containsEntry("code", "Size")
 				.containsEntry("args", Map.of("max", 3, "min", 3));
+	}
+
+	@Test
+	void problemCarriesRequestIdFromMdc() {
+		MDC.put("requestId", "req-1");
+
+		ProblemDetail problem = handler.handleNotFound(new ResourceNotFoundException("Account", 42));
+
+		assertThat(problem.getProperties()).containsEntry("requestId", "req-1");
+	}
+
+	@Test
+	void springMvcErrorCarriesRequestId() throws Exception {
+		MDC.put("requestId", "req-1");
+
+		ResponseEntity<Object> response = handler.handleException(
+				new HttpRequestMethodNotSupportedException("DELETE"), webRequest());
+
+		assertThat(((ProblemDetail) response.getBody()).getProperties()).containsEntry("requestId", "req-1");
+	}
+
+	@Test
+	void problemWithoutRequestIdHasNoRequestIdProperty() {
+		ProblemDetail problem = handler.handleNotFound(new ResourceNotFoundException("Account", 42));
+
+		assertThat(problem.getProperties()).doesNotContainKey("requestId");
+	}
+
+	@Test
+	void errorCodeIsLeftForTheAccessLog() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+		handler.handleBusinessRule(new BusinessRuleException("currency.unknown", "Unknown currency: EUR",
+				Map.of("currencyCode", "EUR")));
+
+		assertThat(request.getAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE)).isEqualTo("currency.unknown");
+	}
+
+	@Test
+	void validationErrorCodeIsLeftForTheAccessLog() {
+		MockHttpServletRequest request = new MockHttpServletRequest();
+		RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+		BindingResult bindingResult = new BeanPropertyBindingResult(new Object(), "request");
+		bindingResult.addError(fieldError("name", "NotBlank", "must not be blank"));
+
+		validationProblem(bindingResult);
+
+		assertThat(request.getAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE)).isEqualTo("request.validation");
+	}
+
+	@Test
+	void dataConflictLogsOnlyTheConstraintName() {
+		Logger logger = (Logger) LoggerFactory.getLogger(GlobalExceptionHandler.class);
+		ListAppender<ILoggingEvent> appender = new ListAppender<>();
+		appender.start();
+		logger.addAppender(appender);
+		try {
+			handler.handleDataIntegrity(new DataIntegrityViolationException("duplicate key",
+					new ConstraintViolationException("Key (name)=(Savings) already exists", null, "account_name_uk")));
+		} finally {
+			logger.detachAppender(appender);
+		}
+
+		assertThat(appender.list).singleElement().satisfies(event -> {
+			assertThat(event.getLevel()).isEqualTo(Level.WARN);
+			assertThat(event.getFormattedMessage()).isEqualTo("Data conflict: constraint account_name_uk");
+		});
+	}
+
+	@AfterEach
+	void clearRequestContext() {
+		MDC.clear();
+		RequestContextHolder.resetRequestAttributes();
 	}
 
 	private ProblemDetail validationProblem(BindingResult bindingResult) {
