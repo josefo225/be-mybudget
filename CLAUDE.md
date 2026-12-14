@@ -45,7 +45,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/request/`,
   `dto/response/`, `mapper/`, `exception/`.
 - **Ports (local):** the mybudget API runs on `8082`; `8081` is reserved for the future
-  `auth-server`.
+  `auth-server`. Each service's actuator (monitoring) port is its API port + 10: `8092` for
+  mybudget, `8091` for the future `auth-server`. Management ports are never public.
 - **Language:** everything in code is English (names, comments, SQL, messages).
 - **API:** versioned under `/api/v1/...`, thin controllers, business logic in services,
   errors as RFC 9457 Problem Details, pagination with `Pageable`.
@@ -132,6 +133,12 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   profile (`application-local.properties`, set by `bootRun`), which also logs request bodies
   and SQL with values: never use it in production. JSON logs (ECS): environment variable
   `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
+- **Monitoring:** Spring Boot Actuator on port `8092` exposes `health`, `info` (build info
+  from `springBoot { buildInfo() }`) and `prometheus` (Micrometer). Request counts and
+  durations come from the built-in `http_server_requests_seconds` metric (per method, `uri`
+  template, status; with histogram buckets for p95/p99); no custom metrics for now. Health
+  details only with the `local` profile. The management port has its own server, so
+  `RequestLoggingFilter` doesn't log scrapes. No Prometheus/Grafana containers yet (backlog).
 - **Testing:** all generated code must have **unit tests** (JUnit 5 + Mockito). A unit test
   is simple and checks only the class under test; every dependency is mocked. Classes with no
   logic (records, DTOs, exception classes that only hold a message) don't need their own test.

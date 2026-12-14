@@ -30,9 +30,10 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       never log amounts, descriptions or request bodies.
       Error code in the access line. A `local` profile (set by `bootRun`) adds DEBUG logs,
       request bodies and SQL with values, for local debugging only.
-- [ ] **Monitoring:** `micrometer-registry-prometheus` with `/actuator/prometheus`, actuator on
-      a separate management port (8083; the API runs on 8082), health details locally only, build info in
-      `/actuator/info`. No Prometheus/Grafana containers, custom metrics or tracing for now.
+- [x] **Monitoring:** `micrometer-registry-prometheus` with `/actuator/prometheus`, actuator on
+      a separate management port (8092 = API port + 10; the API runs on 8082), health details
+      locally only, build info in `/actuator/info`, histogram buckets for request durations.
+      No Prometheus/Grafana containers, custom metrics or tracing for now.
 - [ ] **Configuration:** let each user see and set their settings, starting with the base
       currency (needed by transactions and budgets). To decide: keep `configuration` as
       name/value pairs or switch to a typed `user_settings` table.
@@ -57,3 +58,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       Runs on port 8081 (the mybudget API runs on 8082).
 - [ ] **Integration tests:** test the whole system against a real PostgreSQL with
       Testcontainers (needs Docker), loading `sql/script.sql`. Implemented later.
+- [ ] **Monitoring dashboards:** Prometheus and Grafana containers in `compose.yaml`
+      (Prometheus scrapes `http://host:8092/actuator/prometheus`), with graphs of requests per
+      endpoint, average duration (`rate(sum) / rate(count)`), p95/p99 from the histogram, and
+      errors by status.

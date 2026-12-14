@@ -86,3 +86,21 @@ curl -X PATCH http://localhost:8082/api/v1/categories/1/active \
   -H "Content-Type: application/json" \
   -d '{"active": true, "version": 1}'
 ```
+
+## Monitoring
+
+The actuator runs on its own port, `8092` (never public).
+
+```bash
+# Health: UP/DOWN (details such as database and disk only with the local profile)
+curl http://localhost:8092/actuator/health
+
+# Build info: name, version, build time
+curl http://localhost:8092/actuator/info
+
+# Prometheus metrics. Requests per endpoint and their duration:
+#   http_server_requests_seconds_count  number of requests (per method, uri, status)
+#   http_server_requests_seconds_sum    total time in seconds  -> average = sum / count
+#   http_server_requests_seconds_max    slowest request of the last few minutes
+curl -s http://localhost:8092/actuator/prometheus | grep "^http_server_requests_seconds_count"
+```
