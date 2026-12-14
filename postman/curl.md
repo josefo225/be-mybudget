@@ -87,6 +87,21 @@ curl -X PATCH http://localhost:8082/api/v1/categories/1/active \
   -d '{"active": true, "version": 1}'
 ```
 
+## Configuration
+
+The user's settings. The base currency has no default: set it once (signup); it can't be
+changed yet.
+
+```bash
+# List settings (not paged; [] = base currency not set yet)
+curl http://localhost:8082/api/v1/configuration
+
+# Set the base currency (once; again returns 422 configuration.alreadySet; description optional)
+curl -X POST http://localhost:8082/api/v1/configuration \
+  -H "Content-Type: application/json" \
+  -d '{"name": "baseCurrency", "value": "USD", "description": "Main currency"}'
+```
+
 ## Monitoring
 
 The actuator runs on its own port, `8092` (never public).

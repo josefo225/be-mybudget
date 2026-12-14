@@ -78,6 +78,9 @@ and its limits, to show next to the field:
 | `category.parentCycle` | 422 | `parentId` | A category can't be moved under itself or one of its descendants |
 | `category.nameTaken` | 422 | `name` | Another category at the same level already has this name (closed ones too) |
 | `category.maxDepth` | 422 | `maxDepth` | The category (with its descendants, when moving) would go deeper than `maxDepth` levels |
+| `configuration.unknown` | 422 | `name` | Unknown setting name |
+| `configuration.alreadySet` | 422 | `name` | The setting is already set and can't be changed (e.g. the base currency) |
+| `configuration.baseCurrencyMissing` | 422 | — | The user hasn't set the base currency yet (signup not finished); ask for it |
 | `conflict.version` | 409 | — | Changed by someone else; reload and retry |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
 | `server.error` | 500 | — | Unexpected error |
@@ -123,7 +126,8 @@ necessary and approved by the project owner.
 - Each currency has a `symbol` (e.g. `₡`, `$`) to show next to amounts. Several currencies
   can share a symbol (USD and MXN are both `$`), so show the code where it could be ambiguous.
 - Each transaction amount is in its account's currency, plus the `exchangeRate` to the
-  user's base currency. The base currency is a user setting (default `USD`).
+  user's base currency. The base currency is a user setting with **no default**: see
+  [Configuration](#configuration).
 - Available currencies come from `GET /currencies` (never hardcode the list).
 - A transaction's `date` is date-only (`YYYY-MM-DD`), no time and no time zone: don't convert
   it with `new Date()` (it shifts days by time zone). Timestamps (`createdAt`, `updatedAt`)
@@ -229,3 +233,23 @@ The other endpoints return a single category (`CategoryResponse`), without `chil
 
 There is no delete: categories are closed. `name` max 120 characters, `description` max 255
 (blank is saved as `null`).
+
+### Configuration
+
+The user's settings, as `{ name, value, description, version }` with `value` as text and an
+optional `description` written by the user (`null` when not given). Known names:
+
+- `baseCurrency` — ISO 4217 code of the user's base currency (pick it from `GET /currencies`).
+  **No default.** It is set once, as part of signup: if `GET /configuration` has no
+  `baseCurrency`, ask for it before anything else and `POST` it. It **can't be changed** yet
+  (`422 configuration.alreadySet`); a future feature will allow it. Endpoints that need it
+  (transactions, budgets) answer `422 configuration.baseCurrencyMissing` while it is missing.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/configuration` | — | The user's stored settings, sorted by name: a plain array, **not paged**. `[]` = signup not finished. |
+| `POST` | `/configuration` | `{ name, value, description? }` | `201`. Sets a setting once. `422`: `configuration.unknown`, `configuration.alreadySet`, `currency.unknown`. `name` max 100 characters, `value` max 500, `description` max 255 (blank is saved as `null`). |
+
+```json
+[ { "name": "baseCurrency", "value": "USD", "description": "Main currency", "version": 0 } ]
+```

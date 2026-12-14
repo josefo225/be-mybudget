@@ -259,6 +259,41 @@
       ]
     },
     {
+      "name": "Configuration",
+      "item": [
+        {
+          "name": "List configuration",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/configuration",
+              "host": ["{{baseUrl}}"],
+              "path": ["configuration"]
+            },
+            "description": "The user's stored settings (not paged). No baseCurrency = signup not finished."
+          }
+        },
+        {
+          "name": "Set base currency",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"baseCurrency\",\n  \"value\": \"USD\",\n  \"description\": \"Main currency\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/configuration",
+              "host": ["{{baseUrl}}"],
+              "path": ["configuration"]
+            },
+            "description": "Set once (signup); it can't be changed yet (422 configuration.alreadySet). Unknown currency: 422 currency.unknown. description is optional."
+          }
+        }
+      ]
+    },
+    {
       "name": "Monitoring",
       "item": [
         {

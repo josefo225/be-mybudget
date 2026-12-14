@@ -67,8 +67,16 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   Exchange rates are `NUMERIC(19,6)`. Each transaction amount is in its account's currency,
   plus the exchange rate to the user's base currency. In JSON, `BigDecimal` is always a
   string in plain notation (global Jackson setting in `JacksonConfig`).
-- **Base currency:** per user, stored in their `configuration`. The property
-  `mybudget.default-base-currency` is only the default for a user who hasn't set one.
+- **Configuration and base currency:** a user's settings are name/value rows in
+  `configuration`; `ConfigurationService` holds the known names and their checks. Each setting
+  is set once with `POST /configuration` (no update endpoint); `GET /configuration` lists them,
+  **not paged** (approved exception: a few fixed names). The base currency
+  (`baseCurrency`, an existing currency code) is set **once, at signup**: in the future the
+  `auth-server` creates the credentials, then the app sets it in mybudget (linked only by the
+  user id). There is **no default**: a user without it hasn't finished signup. Changing it is
+  **forbidden** until the "Change base currency" feature (it must recalculate stored exchange
+  rates). Services get it with `ConfigurationService.baseCurrency()` (missing → 422
+  `configuration.baseCurrencyMissing`).
 - **Transactions:** `amount` is always positive; `type` is `INFLOW` (money into the account) or
   `OUTFLOW` (money out). Never use signed amounts or CREDIT/DEBIT names. The UI decides how to
   display them.
