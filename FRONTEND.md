@@ -11,9 +11,18 @@ as backend features are built.
   `http://localhost:8082/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`).
 - CORS allows: `http://localhost:5173` (Vite dev server), `capacitor://localhost`,
   `https://localhost`, `http://localhost`.
-- **No authentication yet.** The backend uses one hardcoded user. Login (JWT + rotating
-  refresh token) will come with the future `auth-server`; plan for adding an
-  `Authorization` header later.
+- **No authentication yet.** The backend uses one hardcoded user. Login will come from
+  **gatekeeper**, a separate identity service (`http://localhost:8081` locally) shared by
+  several apps. Plan for it:
+  - The app never shows its own login form: it sends the user to gatekeeper's login page
+    (OAuth2 authorization code + PKCE). Capacitor apps open it in the system browser and catch
+    the redirect back. The user signs up there too.
+  - A new user has no access to mybudget until an admin grants it; gatekeeper shows a
+    "waiting for access" page meanwhile.
+  - With the tokens, every API call sends `Authorization: Bearer <access token>`. Access
+    tokens are short-lived (minutes) and are renewed with the refresh token.
+  - After the first login with access, if `GET /configuration` has no `baseCurrency`, ask
+    for it before anything else (see [Configuration](#configuration)).
 - JSON field names are camelCase (e.g. `exchangeRate`, `createdAt`).
 - **Errors** follow RFC 9457 Problem Details (`application/problem+json`) with a `code` to
   translate: see [Error codes and translation](#error-codes-and-translation). Statuses:
@@ -25,8 +34,9 @@ as backend features are built.
   - `500` — unexpected server error.
 - **Pagination** uses Spring `Pageable`: query params `page` (from 0), `size` (default 20,
   max 100) and `sort` (e.g. `sort=date,desc`).
-- **Name search:** every list accepts an optional `name` filter that matches part of the
-  name, ignoring case and accents (`habitacion` finds `Habitación`). Blank = no filter.
+- **Name search:** every paged list and the category tree accept an optional `name` filter
+  that matches part of the name, ignoring case and accents (`habitacion` finds `Habitación`).
+  Blank = no filter. The short fixed lists (`/currencies`, `/configuration`) have none.
 - **Request id:** every response has an `X-Request-Id` header (exposed to the browser by
   CORS), and every error body has the same value as `requestId`. The client may send its
   own `X-Request-Id` (e.g. a UUID per request, up to 64 characters of `A-Z a-z 0-9 . _ -`);
@@ -150,11 +160,13 @@ necessary and approved by the project owner.
   purchase is an expense. Paying the card is a **transfer** (bank → card), not an expense.
 - **Transfers:** made of two linked transactions (an `OUTFLOW` and an `INFLOW`), each pointing
   to the other. Show them as one transfer, and exclude them from expense/income totals.
-- **Categories:** a tree of **at most 4 levels** (a category without `parentId` is a root,
-  level 1). A category has no income/expense kind: any category can be used for both
-  `INFLOW` and `OUTFLOW`.
-  - Don't offer "add child" on a level-4 category. When moving, the whole subtree must fit:
-    a category with children can't go as deep as a leaf (`422 category.maxDepth`).
+- **Categories:** a tree of **at most 4 levels** by default (a server setting; the
+  `422 category.maxDepth` error carries the real limit in `args.maxDepth`). A category
+  without `parentId` is a root, level 1. A category has no income/expense kind: any category
+  can be used for both `INFLOW` and `OUTFLOW`.
+  - Don't offer "add child" on a category at the last level (level 4 by default). When
+    moving, the whole subtree must fit: a category with children can't go as deep as a leaf
+    (`422 category.maxDepth`).
   - Names are unique among siblings (the same name is fine under different parents); a closed
     category keeps its name taken.
   - A category can be moved by changing its `parentId` (its descendants move with it), but
@@ -169,8 +181,9 @@ necessary and approved by the project owner.
   at or over budget. Deleting is a soft delete (`active = false`); the name of a deleted
   budget stays taken.
 - **Recurring transactions:** rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) that create
-  `PROJECTED` transactions. The rule has no exchange rate: the UI must ask for it when a
-  transaction from the rule is saved.
+  `PROJECTED` transactions. The rule has no exchange rate: when a transaction from the rule
+  is saved, the UI asks for it only if the account's currency differs from the base currency
+  (otherwise the backend sets it to 1).
 
 ## Endpoints
 
