@@ -52,7 +52,7 @@ class CategoryServiceTest {
 	@BeforeEach
 	void setUp() {
 		service = new CategoryService(categoryRepository, categoryMapper, currentUser,
-				new MybudgetProperties("USD", new MybudgetProperties.Category(MAX_DEPTH), null));
+				new MybudgetProperties(new MybudgetProperties.Category(MAX_DEPTH), null));
 		// Not every test reaches the user lookup.
 		lenient().when(currentUser.id()).thenReturn(USER_ID);
 	}

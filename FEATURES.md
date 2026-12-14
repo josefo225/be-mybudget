@@ -34,9 +34,10 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       a separate management port (8092 = API port + 10; the API runs on 8082), health details
       locally only, build info in `/actuator/info`, histogram buckets for request durations.
       No Prometheus/Grafana containers, custom metrics or tracing for now.
-- [ ] **Configuration:** let each user see and set their settings, starting with the base
-      currency (needed by transactions and budgets). To decide: keep `configuration` as
-      name/value pairs or switch to a typed `user_settings` table.
+- [x] **Configuration:** let each user see and set their settings (name/value pairs in
+      `configuration`), starting with the base currency (needed by transactions and budgets):
+      set once at signup, no default (the `default-base-currency` property is removed), can't
+      be changed yet.
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
       Initial balance of an account as an `INITIAL` transaction. When the account's currency
       is the base currency, the backend sets `exchangeRate` to 1 (the client doesn't send it).
@@ -56,9 +57,15 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
 - [ ] **Auth server:** simple login, JWT + rotating refresh token, own `auth` schema and script.
       Runs on port 8081 (the mybudget API runs on 8082).
+      Signup also sets the user's base currency (`POST /configuration` in mybudget, required
+      before using the app).
 - [ ] **Integration tests:** test the whole system against a real PostgreSQL with
       Testcontainers (needs Docker), loading `sql/script.sql`. Implemented later.
 - [ ] **Monitoring dashboards:** Prometheus and Grafana containers in `compose.yaml`
       (Prometheus scrapes `http://host:8092/actuator/prometheus`), with graphs of requests per
       endpoint, average duration (`rate(sum) / rate(count)`), p95/p99 from the histogram, and
       errors by status.
+- [ ] **Change base currency:** allow a user to change their base currency (forbidden until
+      then: `configuration.alreadySet`) and recalculate the stored exchange rates of all their
+      transactions. To decide: the rate source (e.g. one conversion rate given by the user at
+      the change, or historical rates).
