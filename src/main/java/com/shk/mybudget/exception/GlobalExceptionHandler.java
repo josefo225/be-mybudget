@@ -5,8 +5,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
@@ -20,8 +22,12 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import com.shk.mybudget.config.RequestLoggingFilter;
 
 import jakarta.validation.ConstraintViolation;
 
@@ -30,7 +36,11 @@ import jakarta.validation.ConstraintViolation;
  * <p>
  * Every response has an English {@code detail} plus a stable {@code code} (and {@code args}
  * when the message has variable parts), so the frontend can show it in the user's language.
- * All codes are listed in FRONTEND.md.
+ * All codes are listed in FRONTEND.md. Every response also carries the {@code requestId}.
+ * <p>
+ * Logging: the error code goes to the access log line ({@link RequestLoggingFilter}); 409s are
+ * logged at WARN and unexpected errors at ERROR, without request data. The whole Problem
+ * Details of a 4xx is logged at DEBUG, which is enabled only locally.
  * <p>
  * Extends {@link ResponseEntityExceptionHandler}, so Spring MVC's own exceptions (malformed
  * body, missing parameter, etc.) are also Problem Details; this replaces Spring Boot's default
@@ -56,6 +66,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ObjectOptimisticLockingFailureException.class)
 	ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
+		// The message only names the entity class and its id.
+		log.warn("Version conflict: {}", ex.getMessage());
 		return problem(HttpStatus.CONFLICT, "The resource was modified by another request. Reload it and try again.",
 				"conflict.version", Map.of());
 	}
@@ -66,6 +78,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	 */
 	@ExceptionHandler(DataIntegrityViolationException.class)
 	ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex) {
+		// Only the constraint name: the database message can contain the conflicting values.
+		log.warn("Data conflict: constraint {}", constraintName(ex));
 		return problem(HttpStatus.CONFLICT, "The request conflicts with existing data. Reload it and try again.",
 				"conflict.data", Map.of());
 	}
@@ -114,6 +128,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				&& (problem.getProperties() == null || !problem.getProperties().containsKey("code"))) {
 			problem.setProperty("code", statusCode.is5xxServerError() ? "server.error" : "request.invalid");
 		}
+		if (body instanceof ProblemDetail problem) {
+			addRequestInfo(problem);
+		}
 		return super.handleExceptionInternal(ex, body, headers, statusCode, request);
 	}
 
@@ -149,6 +166,35 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		if (!args.isEmpty()) {
 			problem.setProperty("args", args);
 		}
+		return addRequestInfo(problem);
+	}
+
+	/**
+	 * Adds the request id, leaves the code for the access log line, and logs the whole problem
+	 * of a 4xx at DEBUG (it can contain user data, so DEBUG is only enabled locally).
+	 */
+	private static ProblemDetail addRequestInfo(ProblemDetail problem) {
+		String requestId = MDC.get(RequestLoggingFilter.REQUEST_ID_MDC_KEY);
+		if (requestId != null) {
+			problem.setProperty("requestId", requestId);
+		}
+		RequestAttributes request = RequestContextHolder.getRequestAttributes();
+		if (request != null && problem.getProperties() != null) {
+			request.setAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE, problem.getProperties().get("code"),
+					RequestAttributes.SCOPE_REQUEST);
+		}
+		if (problem.getStatus() < 500) {
+			log.debug("Error {}: {} {}", problem.getStatus(), problem.getDetail(), problem.getProperties());
+		}
 		return problem;
+	}
+
+	private static String constraintName(DataIntegrityViolationException ex) {
+		for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+			if (cause instanceof ConstraintViolationException violation) {
+				return violation.getConstraintName();
+			}
+		}
+		return "unknown";
 	}
 }

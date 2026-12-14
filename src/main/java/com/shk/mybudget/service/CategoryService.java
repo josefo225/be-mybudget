@@ -16,6 +16,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +51,8 @@ import com.shk.mybudget.repository.CategoryRepository;
 @Service
 @Transactional(readOnly = true)
 public class CategoryService {
+
+	private static final Logger log = LoggerFactory.getLogger(CategoryService.class);
 
 	private static final Comparator<Category> BY_NAME = Comparator
 			.comparing(Category::getName, String.CASE_INSENSITIVE_ORDER)
@@ -111,7 +115,9 @@ public class CategoryService {
 		category.setUserId(currentUser.id());
 		category.setParent(parent);
 		category.setActive(true);
-		return categoryMapper.toResponse(categoryRepository.save(category));
+		Category saved = categoryRepository.save(category);
+		log.info("Category created: id={}, parentId={}", saved.getId(), request.parentId());
+		return categoryMapper.toResponse(saved);
 	}
 
 	@Transactional
@@ -130,7 +136,9 @@ public class CategoryService {
 		checkNameFree(categories.values(), request.parentId(), request.name(), id);
 		categoryMapper.update(request, category);
 		category.setParent(parent);
-		return save(category);
+		CategoryResponse response = save(category);
+		log.info("Category updated: id={}, parentId={}", id, request.parentId());
+		return response;
 	}
 
 	@Transactional
@@ -144,13 +152,17 @@ public class CategoryService {
 				throw parentInactive(parent.getId());
 			}
 			category.setActive(true);
-		} else {
-			List<Category> descendants = descendants(category, categories.values());
-			descendants.forEach(descendant -> descendant.setActive(false));
-			categoryRepository.saveAll(descendants);
-			category.setActive(false);
+			CategoryResponse response = save(category);
+			log.info("Category reopened: id={}", id);
+			return response;
 		}
-		return save(category);
+		List<Category> descendants = descendants(category, categories.values());
+		descendants.forEach(descendant -> descendant.setActive(false));
+		categoryRepository.saveAll(descendants);
+		category.setActive(false);
+		CategoryResponse response = save(category);
+		log.info("Category closed: id={} ({} descendants)", id, descendants.size());
+		return response;
 	}
 
 	private Map<Long, Category> loadAll() {
