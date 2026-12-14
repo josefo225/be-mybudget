@@ -71,7 +71,7 @@ class GlobalExceptionHandlerTest {
 
 	@Test
 	void businessRuleWithoutArgsHasNoArgsProperty() {
-		ProblemDetail problem = handler.handleBusinessRule(new BusinessRuleException("some.rule", "Some rule"));
+		ProblemDetail problem = handler.handleBusinessRule(new BusinessRuleException("some.rule", "Some rule", Map.of()));
 
 		assertThat(problem.getProperties()).containsEntry("code", "some.rule").doesNotContainKey("args");
 	}

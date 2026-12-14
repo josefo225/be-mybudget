@@ -27,7 +27,7 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       in the response header), one access log line per request (method, path, status,
       duration), `requestId` in Problem Details, JSON structured logs (Spring Boot ECS) enabled
       by an environment variable, level rules (ERROR 500, WARN 409, INFO writes with ids only),
-      never log amounts, descriptions or request bodies.
+      at INFO and above never log amounts, descriptions or request bodies.
       Error code in the access line. A `local` profile (set by `bootRun`) adds DEBUG logs,
       request bodies and SQL with values, for local debugging only.
 - [x] **Monitoring:** `micrometer-registry-prometheus` with `/actuator/prometheus`, actuator on
@@ -35,9 +35,16 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       locally only, build info in `/actuator/info`, histogram buckets for request durations.
       No Prometheus/Grafana containers, custom metrics or tracing for now.
 - [x] **Configuration:** let each user see and set their settings (name/value pairs with an
-      optional description in `configuration`), starting with the base currency (needed by transactions and budgets):
-      set once at signup, no default (the `default-base-currency` property is removed), can't
-      be changed yet.
+      optional description in `configuration`), starting with the base currency (needed by
+      transactions and budgets): set once at signup, no default (the `default-base-currency`
+      property is removed), can't be changed yet.
+- [x] **Review fixes 2:** project audit. Docs: auth becomes the external **gatekeeper**
+      identity service (own repo and database); `name` filter only on paged lists and the
+      category tree; exchange rate asked only for foreign-currency accounts; logging rule
+      wording; category depth as a server setting; transfers in the ownership rule. Code:
+      remove `spring.mvc.problemdetails.enabled` (no effect with `GlobalExceptionHandler`) and
+      `server.shutdown=graceful` (the default), and the unused
+      `BusinessRuleException(code, message)` constructor.
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
       Initial balance of an account as an `INITIAL` transaction. When the account's currency
       is the base currency, the backend sets `exchangeRate` to 1 (the client doesn't send it).
@@ -55,12 +62,15 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       rule has a single account.
 - [ ] **Reports:** summaries by period, category and account.
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
-- [ ] **Auth server:** simple login, JWT + rotating refresh token, own `auth` schema and script.
-      Runs on port 8081 (the mybudget API runs on 8082).
-      Signup also sets the user's base currency (`POST /configuration` in mybudget, required
-      before using the app).
-      Users are soft deleted (inactive, can't log in); their mybudget data stays, so no
-      cross-schema delete is needed.
+- [ ] **Connect to gatekeeper:** gatekeeper is a separate identity service (own repo and
+      database, port 8081) shared by the owner's apps; it must be usable first. In mybudget:
+      OAuth2 resource server validating gatekeeper's JWT (`issuer-uri`), `aud = mybudget`
+      required, `CurrentUser` reads the user id from `sub` (drop the hardcoded user), 401
+      without a valid token (Problem Details with a code). Signup happens in gatekeeper with
+      no access until an admin grants `mybudget`; on the first login with access the app sets
+      the base currency (`POST /configuration`).
+      Users are soft deleted in gatekeeper; their mybudget data stays, so no cross-service
+      delete is needed.
 - [ ] **Integration tests:** test the whole system against a real PostgreSQL with
       Testcontainers (needs Docker), loading `sql/script.sql`. Implemented later.
 - [ ] **Monitoring dashboards:** Prometheus and Grafana containers in `compose.yaml`

@@ -44,9 +44,9 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **App name:** `mybudget`. Base package `com.shk.mybudget`, organized by layer:
   `config/`, `controller/`, `service/`, `repository/`, `entity/`, `dto/request/`,
   `dto/response/`, `mapper/`, `exception/`.
-- **Ports (local):** the mybudget API runs on `8082`; `8081` is reserved for the future
-  `auth-server`. Each service's actuator (monitoring) port is its API port + 10: `8092` for
-  mybudget, `8091` for the future `auth-server`. Management ports are never public.
+- **Ports (local):** the mybudget API runs on `8082`; `8081` is the `gatekeeper` identity
+  service (separate project). Each service's actuator (monitoring) port is its API port + 10:
+  `8092` for mybudget, `8091` for gatekeeper. Management ports are never public.
 - **Language:** everything in code is English (names, comments, SQL, messages).
 - **API:** versioned under `/api/v1/...`, thin controllers, business logic in services,
   errors as RFC 9457 Problem Details, pagination with `Pageable`.
@@ -70,10 +70,11 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **Configuration and base currency:** a user's settings are name/value rows in
   `configuration`; `ConfigurationService` holds the known names and their checks. Each setting
   is set once with `POST /configuration` (no update endpoint); `GET /configuration` lists them,
-  **not paged** (approved exception: a few fixed names). The base currency
-  (`baseCurrency`, an existing currency code) is set **once, at signup**: in the future the
-  `auth-server` creates the credentials, then the app sets it in mybudget (linked only by the
-  user id). There is **no default**: a user without it hasn't finished signup. Changing it is
+  **not paged and without a `name` filter** (approved exception: a few fixed names). The base
+  currency (`baseCurrency`, an existing currency code) is set **once, at signup**: the user
+  signs up in gatekeeper, and on the first login with access to mybudget the app asks for it
+  and sets it here (linked only by the user id). There is **no default**: a user without it
+  hasn't finished signup. Changing it is
   **forbidden** until the "Change base currency" feature (it must recalculate stored exchange
   rates). Services get it with `ConfigurationService.baseCurrency()` (missing → 422
   `configuration.baseCurrencyMissing`).
@@ -108,8 +109,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   `DATE` (no time).
 - **Database:** PostgreSQL, schema `mybudget`. No Flyway or Liquibase: the whole schema
   lives in one script, `sql/script.sql`, edited in place. Hibernate runs with
-  `ddl-auto=validate`. Same server and same database as the future `auth` schema, with a
-  single database user. Locally, PostgreSQL runs in Docker via `compose.yaml`.
+  `ddl-auto=validate`. Only mybudget's data lives here: gatekeeper has its own database.
+  Locally, PostgreSQL runs in Docker via `compose.yaml`.
   `compose.yaml` runs the script **only when the data volume is empty**, so a change to
   `script.sql` never reaches an existing database: give the same change as a one-off SQL
   command (`docker compose exec postgres psql -U mybudget -d mybudget -c "..."`) and put it
@@ -122,21 +123,27 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   `unaccent` (in `public`), used only by name searches.
 - **Ownership:** `user_id UUID` is on `account`, `category`, `budget` and `configuration`. Each
   user has their own accounts, categories, budgets and settings (configuration name is unique
-  per user). Tables without `user_id` belong to the user through their parent: transactions,
-  transfers and recurring transactions through their account, budget categories through
-  their budget.
+  per user). Tables without `user_id` belong to the user through their parent: transactions
+  (including the two linked transactions of a transfer) and recurring transactions through
+  their account, budget categories through their budget.
 - **Security:** none for now. The API is called directly. The current user comes from a
   single `CurrentUser` component that returns a hardcoded temporary UUID. When security is
-  added, only that component changes. Do not expose the API publicly in this state.
-- **Auth (future feature):** a separate `auth-server` subproject, not created yet. Simple
-  login, no social login. Its tables will be in their own `auth` schema in the same
-  database, with their own script. Do not add foreign keys from `mybudget` tables to `auth` tables.
+  added, only `CurrentUser` and the security configuration change. Do not expose the API
+  publicly in this state.
+- **Identity (gatekeeper):** users, login and access live in **gatekeeper**, a separate
+  identity service (own repo, own database, Spring Authorization Server, OAuth 2.1 / OIDC)
+  shared by the owner's apps. Simple email + password login, no social login. Users sign up
+  there with no access; an admin grants access per application (here `mybudget`) with role
+  names. Users are soft deleted there, so their `user_id` here stays valid. mybudget will be
+  an OAuth2 resource server: it validates gatekeeper's JWT (`issuer-uri`), requires
+  `aud = mybudget`, and `CurrentUser` reads the user id from `sub`. mybudget never stores
+  passwords or user profiles, and never adds foreign keys to gatekeeper's data.
 - **Logging:** `RequestLoggingFilter` gives each request an id (`X-Request-Id`, the client's
   if valid, otherwise a UUID) in the MDC, the response header and every Problem Details
   (`requestId`), and writes one INFO access line per request: method, path (never the query
   string), status, error code, duration. Levels: ERROR for 500 (with stack trace), WARN for
-  409, INFO for writes in services with **ids only** (`Account created: id=5`), DEBUG for
-  details. At INFO and above, never log private data (names, amounts, descriptions, request
+  409, INFO for writes in services with **ids or setting names only, never values**
+  (`Account created: id=5`, `Configuration created: name=baseCurrency`), DEBUG for details. At INFO and above, never log private data (names, amounts, descriptions, request
   bodies, database messages with values). DEBUG and TRACE are only enabled by the `local`
   profile (`application-local.properties`, set by `bootRun`), which also logs request bodies
   and SQL with values: never use it in production. JSON logs (ECS): environment variable

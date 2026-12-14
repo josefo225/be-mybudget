@@ -20,10 +20,6 @@ public class BusinessRuleException extends RuntimeException {
 		this.args = args;
 	}
 
-	public BusinessRuleException(String code, String message) {
-		this(code, message, Map.of());
-	}
-
 	public String getCode() {
 		return code;
 	}
