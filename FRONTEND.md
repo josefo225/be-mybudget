@@ -4,12 +4,45 @@ Decisions and hints from the backend that the frontend project (React + TypeScri
 must take into account. This file is the starting point for that project; keep it updated
 as backend features are built.
 
+## Before starting
+
+- **Read also** gatekeeper's `INTEGRATION.md` (in its backend project): the login guide, with the
+  React setup.
+- **Run the backend with only Docker:** `docker compose up -d --build` in gatekeeper's backend
+  project, then in this one. The API answers on `http://localhost:8082`. Run the web app on
+  exactly `http://localhost:5173` (Vite: `strictPort: true`): login and CORS only accept that
+  address.
+- **First login:** sign up on gatekeeper's page, then its admin grants the user access to
+  `mybudget` with the role `USER`.
+
+**Suggestions**
+
+- **Build order:** login and base currency, accounts, categories, transactions, transfers,
+  settings. Web first; the mobile app (Capacitor) waits until gatekeeper supports its login.
+- **Generate the TypeScript types** from the API instead of writing them by hand, e.g. with
+  `npx openapi-typescript http://localhost:8082/v3/api-docs -o src/api/schema.d.ts`, and again
+  when the backend changes.
+- **One shared API client** for what every call needs: the access token, one refresh and retry on
+  a `401`, the `Idempotency-Key`, and turning an error's `code` and `args` into a translated
+  message.
+
+**First screen:** a table of the user's accounts with their current balance:
+`GET /accounts?active=true&includeProjected=false`. `balance` is then the money there is now,
+without planned (`PROJECTED`) transactions, in each account's own currency. The list is paged
+(`size` up to 100).
+
+**Not available yet** (don't build screens for these, and don't calculate them in the frontend):
+
+- A total across accounts, or income and expense totals by period or category (Reports).
+- Budgets, recurring transactions and importing bank files.
+- Changing the base currency.
+
 ## API basics
 
 - Base URL: `http://localhost:8082/api/v1/...` (local). Endpoints are listed in
   [Endpoints](#endpoints) as features are built; Swagger UI is at
   `http://localhost:8082/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`), only when the
-  backend runs locally (`bootRun`): production doesn't publish them.
+  backend runs locally (`bootRun` or Docker): production doesn't publish them.
 - CORS allows: `http://localhost:5173` (Vite dev server), `capacitor://localhost`,
   `https://localhost`, `http://localhost`.
 - **Login:** every endpoint needs `Authorization: Bearer <access token>`, with a token from
@@ -180,7 +213,18 @@ necessary and approved by the project owner.
 - Each transaction amount is in its account's currency, plus the `exchangeRate` to the
   user's base currency. The base currency is a user setting with **no default**: see
   [Configuration](#configuration).
-- Available currencies come from `GET /currencies` (never hardcode the list).
+- **Formatting:** give `Intl.NumberFormat` the string itself, never `Number(amount)` (it loses
+  digits in big amounts), and as many decimals as the string has: the `currency` style shows 2 by
+  default and would round again.
+
+  ```ts
+  const decimals = amount.split('.')[1]?.length ?? 0;
+  new Intl.NumberFormat(locale, { style: 'currency', currency: code,
+    minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+    .format(amount as Intl.StringNumericLiteral);
+  ```
+- Available currencies come from `GET /currencies` (never hardcode the list). Today: CRC, MXN and
+  USD.
 - A transaction's `date` is date-only (`YYYY-MM-DD`), no time and no time zone: don't convert
   it with `new Date()` (it shifts days by time zone). Timestamps (`createdAt`, `updatedAt`)
   are UTC.
@@ -218,12 +262,12 @@ necessary and approved by the project owner.
     reopens only that category, and only if its parent is open. Warn the user before closing
     a category with children, and reload the tree afterwards.
   - Pickers (e.g. for a transaction) should use `GET /categories?active=true`.
-- **Budgets:** a user can have several, each with a unique name, a period (`WEEKLY`,
+- **Budgets** (**not available yet**): a user can have several, each with a unique name, a period (`WEEKLY`,
   `MONTHLY`, `YEARLY`) and a planned amount per category. The start date is **not stored**:
   the user picks it when checking the budget, and the backend shows each category as under,
   at or over budget. Deleting is a soft delete (`active = false`); the name of a deleted
   budget stays taken.
-- **Recurring transactions:** rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) that create
+- **Recurring transactions** (**not available yet**): rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) that create
   `PROJECTED` transactions. The rule has no exchange rate: when a transaction from the rule
   is saved, the UI asks for it only if the account's currency differs from the base currency
   (otherwise the backend sets it to 1).
@@ -259,7 +303,7 @@ Response (`AccountResponse`):
 
 There is no delete: accounts are closed, and a closed account's transactions are read-only. The
 initial balance is an `INITIAL` transaction (see [Transactions](#transactions)). `balance` is
-rounded to `amountDecimals`.
+rounded to `amountDecimals`. `name` and `bank` max 120 characters. Account names can repeat.
 
 ### Transactions
 

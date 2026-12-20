@@ -146,7 +146,9 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **Database:** PostgreSQL, schema `mybudget`. No Flyway or Liquibase: the whole schema
   lives in one script, `sql/script.sql`, edited in place. Hibernate runs with
   `ddl-auto=validate`. Only mybudget's data lives here: gatekeeper has its own database.
-  Locally, PostgreSQL runs in Docker via `compose.yaml`.
+  Locally, PostgreSQL runs in Docker via `compose.yaml`, which can also run mybudget itself
+  (`Dockerfile`, `local` profile; for working on the frontend). Stop that container before
+  `bootRun`: same ports.
   `compose.yaml` runs the script **only when the data volume is empty**, so a change to
   `script.sql` never reaches an existing database: give the same change as a one-off SQL
   command (`docker compose exec postgres psql -U mybudget -d mybudget -c "..."`) and put it

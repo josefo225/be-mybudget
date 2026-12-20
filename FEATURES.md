@@ -76,9 +76,9 @@ The goal: users log in through gatekeeper and record their transactions and tran
 - [x] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
       Both amounts are given; an optional rate is only checked against them (tolerance: 1 unit of
       the destination currency). Only the amounts can be edited, always both.
-- [ ] **Local Docker image:** a `Dockerfile` and a `mybudget` service in `compose.yaml` (as
-        in gatekeeper), so the frontend can be developed with only Docker, without a JDK or
-        `bootRun`.
+- [x] **Local Docker image:** a `Dockerfile` and a `mybudget` service in `compose.yaml` (as
+      in gatekeeper), so the frontend can be developed with only Docker, without a JDK or
+      `bootRun`. `FRONTEND.md` reviewed before starting the frontend.
 
 ## Phase 2 — business logic
 

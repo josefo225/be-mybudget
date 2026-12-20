@@ -21,5 +21,23 @@ services:
       timeout: 5s
       retries: 10
 
+  # mybudget itself, for working on the frontend without a JDK or bootRun. Local development
+  # only: "local" profile (Swagger, DEBUG logs). Stop it before ./gradlew bootRun (same ports).
+  mybudget:
+    build: .
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      DB_URL: jdbc:postgresql://postgres:5432/mybudget
+      # The tokens' issuer is still http://localhost:8081, but inside the container "localhost"
+      # isn't this machine: read gatekeeper's signing keys through host.docker.internal.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://host.docker.internal:8081/oauth2/jwks
+    ports:
+      # Only reachable from this machine.
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8092:8092"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres-data:
