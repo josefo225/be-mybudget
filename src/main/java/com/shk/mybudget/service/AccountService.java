@@ -28,27 +28,27 @@ import com.shk.mybudget.repository.AccountRepository;
 import com.shk.mybudget.repository.CurrencyRepository;
 
 /**
- * The current user's accounts. Balances are derived from transactions on every read.
+ * The current user's accounts. Balances are derived from transactions on every read and
+ * rounded only in the response, to the user's {@code amountDecimals}.
  */
 @Service
 @Transactional(readOnly = true)
 public class AccountService {
-
-	/** Balance of an account without transactions, with the same scale as NUMERIC(19,4). */
-	static final BigDecimal ZERO_BALANCE = BigDecimal.ZERO.setScale(4);
 
 	private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
 	private final AccountRepository accountRepository;
 	private final CurrencyRepository currencyRepository;
 	private final AccountMapper accountMapper;
+	private final ConfigurationService configurationService;
 	private final CurrentUser currentUser;
 
 	public AccountService(AccountRepository accountRepository, CurrencyRepository currencyRepository,
-			AccountMapper accountMapper, CurrentUser currentUser) {
+			AccountMapper accountMapper, ConfigurationService configurationService, CurrentUser currentUser) {
 		this.accountRepository = accountRepository;
 		this.currencyRepository = currencyRepository;
 		this.accountMapper = accountMapper;
+		this.configurationService = configurationService;
 		this.currentUser = currentUser;
 	}
 
@@ -60,12 +60,13 @@ public class AccountService {
 		String search = name == null || name.isBlank() ? null : name.strip();
 		Page<Account> accounts = accountRepository.search(currentUser.id(), active, search, pageable);
 		Map<Long, BigDecimal> balances = balances(accounts.getContent(), includeProjected);
-		return accounts.map(account -> toResponse(account, balances));
+		Decimals decimals = configurationService.decimals();
+		return accounts.map(account -> toResponse(account, balances, decimals));
 	}
 
 	public AccountResponse get(Long id, boolean includeProjected) {
 		Account account = find(id);
-		return toResponse(account, balances(List.of(account), includeProjected));
+		return toResponse(account, balances(List.of(account), includeProjected), configurationService.decimals());
 	}
 
 	@Transactional
@@ -80,7 +81,7 @@ public class AccountService {
 		Account saved = accountRepository.save(account);
 		log.info("Account created: id={}", saved.getId());
 		// A new account has no transactions yet.
-		return accountMapper.toResponse(saved, ZERO_BALANCE);
+		return toResponse(saved, Map.of(), configurationService.decimals());
 	}
 
 	@Transactional
@@ -118,7 +119,7 @@ public class AccountService {
 	/** Flushes so the response carries the new version. */
 	private AccountResponse save(Account account) {
 		Account saved = accountRepository.saveAndFlush(account);
-		return toResponse(saved, balances(List.of(saved), true));
+		return toResponse(saved, balances(List.of(saved), true), configurationService.decimals());
 	}
 
 	private Map<Long, BigDecimal> balances(List<Account> accounts, boolean includeProjected) {
@@ -130,7 +131,8 @@ public class AccountService {
 				.collect(Collectors.toMap(AccountBalance::getAccountId, AccountBalance::getBalance));
 	}
 
-	private AccountResponse toResponse(Account account, Map<Long, BigDecimal> balances) {
-		return accountMapper.toResponse(account, balances.getOrDefault(account.getId(), ZERO_BALANCE));
+	private AccountResponse toResponse(Account account, Map<Long, BigDecimal> balances, Decimals decimals) {
+		BigDecimal balance = balances.getOrDefault(account.getId(), BigDecimal.ZERO);
+		return accountMapper.toResponse(account, decimals.roundAmount(balance));
 	}
 }

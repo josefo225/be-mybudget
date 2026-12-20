@@ -68,9 +68,11 @@ The goal: users log in through gatekeeper and record their transactions and tran
       delete is needed.
       Decided: the whole API needs the role `USER`; CORS is applied before the token check so
       the browser can read a 401; a `mybudget-postman` client for Postman.
-- [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
+- [x] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
       Initial balance of an account as an `INITIAL` transaction. When the account's currency
       is the base currency, the backend sets `exchangeRate` to 1 (the client doesn't send it).
+      Also the display settings `amountDecimals` and `rateDecimals`, which can be changed
+      (`PUT /configuration/{name}`).
 - [ ] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
 - [ ] **Local Docker image:** a `Dockerfile` and a `mybudget` service in `compose.yaml` (as
         in gatekeeper), so the frontend can be developed with only Docker, without a JDK or

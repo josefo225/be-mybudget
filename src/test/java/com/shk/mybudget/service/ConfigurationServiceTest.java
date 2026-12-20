@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,13 +20,16 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import com.shk.mybudget.config.CurrentUser;
 import com.shk.mybudget.dto.request.ConfigurationCreateRequest;
+import com.shk.mybudget.dto.request.ConfigurationUpdateRequest;
 import com.shk.mybudget.dto.response.ConfigurationResponse;
 import com.shk.mybudget.entity.Configuration;
 import com.shk.mybudget.entity.Currency;
 import com.shk.mybudget.exception.BusinessRuleException;
+import com.shk.mybudget.exception.ResourceNotFoundException;
 import com.shk.mybudget.mapper.ConfigurationMapper;
 import com.shk.mybudget.repository.ConfigurationRepository;
 import com.shk.mybudget.repository.CurrencyRepository;
@@ -137,6 +141,95 @@ class ConfigurationServiceTest {
 		assertThatThrownBy(service::baseCurrency)
 				.isInstanceOfSatisfying(BusinessRuleException.class,
 						ex -> assertThat(ex.getCode()).isEqualTo("configuration.baseCurrencyMissing"));
+	}
+
+	@Test
+	void createRejectsDecimalsOutOfRangeOrNotANumber() {
+		for (String value : List.of("5", "-1", "two", "1.5", "10")) {
+			assertThatThrownBy(() -> service.create(new ConfigurationCreateRequest("amountDecimals", value, null)))
+					.isInstanceOfSatisfying(BusinessRuleException.class, ex -> {
+						assertThat(ex.getCode()).isEqualTo("configuration.invalidValue");
+						assertThat(ex.getArgs()).isEqualTo(Map.of("name", "amountDecimals", "min", 0, "max", 4));
+					});
+		}
+		verify(configurationRepository, never()).save(any());
+	}
+
+	@Test
+	void createAcceptsTheMaximumOfEachDecimalsSetting() {
+		when(configurationMapper.toEntity(any())).thenReturn(new Configuration());
+		when(configurationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+		service.create(new ConfigurationCreateRequest("amountDecimals", "4", null));
+		service.create(new ConfigurationCreateRequest("rateDecimals", "6", null));
+
+		verify(configurationRepository, times(2)).save(any());
+	}
+
+	@Test
+	void updateChangesAStoredSetting() {
+		Configuration stored = configuration("amountDecimals", "2");
+		stored.setVersion(1);
+		ConfigurationUpdateRequest request = new ConfigurationUpdateRequest("3", null, 1L);
+		ConfigurationResponse response = new ConfigurationResponse("amountDecimals", "3", null, 2);
+		when(configurationRepository.findByUserIdAndName(USER_ID, "amountDecimals")).thenReturn(Optional.of(stored));
+		when(configurationRepository.saveAndFlush(stored)).thenReturn(stored);
+		when(configurationMapper.toResponse(stored)).thenReturn(response);
+
+		assertThat(service.update("amountDecimals", request)).isEqualTo(response);
+		verify(configurationMapper).update(request, stored);
+	}
+
+	@Test
+	void updateRejectsTheBaseCurrencyUnknownNamesAndInvalidValues() {
+		when(configurationRepository.findByUserIdAndName(USER_ID, "rateDecimals"))
+				.thenReturn(Optional.of(configuration("rateDecimals", "2")));
+
+		assertUpdateRejected("baseCurrency", "EUR", "configuration.alreadySet");
+		assertUpdateRejected("theme", "dark", "configuration.unknown");
+		assertUpdateRejected("rateDecimals", "7", "configuration.invalidValue");
+	}
+
+	@Test
+	void updateOfASettingThatIsNotSetThrowsNotFound() {
+		when(configurationRepository.findByUserIdAndName(USER_ID, "amountDecimals")).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.update("amountDecimals", new ConfigurationUpdateRequest("2", null, 0L)))
+				.isInstanceOf(ResourceNotFoundException.class);
+	}
+
+	@Test
+	void updateWithStaleVersionThrowsConflict() {
+		when(configurationRepository.findByUserIdAndName(USER_ID, "amountDecimals"))
+				.thenReturn(Optional.of(configuration("amountDecimals", "2")));
+
+		assertThatThrownBy(() -> service.update("amountDecimals", new ConfigurationUpdateRequest("3", null, 9L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		verify(configurationRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void decimalsAreTheDefaultsWhenNotSet() {
+		when(configurationRepository.findByUserIdOrderByName(USER_ID))
+				.thenReturn(List.of(configuration("baseCurrency", "USD")));
+
+		assertThat(service.decimals()).isEqualTo(new Decimals(4, 6));
+	}
+
+	@Test
+	void decimalsUseEachStoredSettingOnItsOwn() {
+		when(configurationRepository.findByUserIdOrderByName(USER_ID)).thenReturn(
+				List.of(configuration("amountDecimals", "2")),
+				List.of(configuration("amountDecimals", "0"), configuration("rateDecimals", "3")));
+
+		assertThat(service.decimals()).isEqualTo(new Decimals(2, 6));
+		assertThat(service.decimals()).isEqualTo(new Decimals(0, 3));
+	}
+
+	private void assertUpdateRejected(String name, String value, String code) {
+		assertThatThrownBy(() -> service.update(name, new ConfigurationUpdateRequest(value, null, 0L)))
+				.isInstanceOfSatisfying(BusinessRuleException.class, ex -> assertThat(ex.getCode()).isEqualTo(code));
+		verify(configurationRepository, never()).saveAndFlush(any());
 	}
 
 	private static Configuration configuration(String name, String value) {

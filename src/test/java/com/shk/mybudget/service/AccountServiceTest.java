@@ -49,6 +49,7 @@ class AccountServiceTest {
 
 	private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 	private static final Pageable PAGEABLE = PageRequest.of(0, 20);
+	private static final BigDecimal ZERO_BALANCE = new BigDecimal("0.00");
 
 	@Mock
 	private AccountRepository accountRepository;
@@ -57,6 +58,8 @@ class AccountServiceTest {
 	@Mock
 	private AccountMapper accountMapper;
 	@Mock
+	private ConfigurationService configurationService;
+	@Mock
 	private CurrentUser currentUser;
 
 	@InjectMocks
@@ -64,21 +67,22 @@ class AccountServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		// Not every test reaches the user lookup.
+		// Not every test reaches these.
 		lenient().when(currentUser.id()).thenReturn(USER_ID);
+		lenient().when(configurationService.decimals()).thenReturn(new Decimals(2, 6));
 	}
 
 	@Test
-	void listWithoutFilterReturnsAllAccountsWithBalancesAndZeroWhenNoTransactions() {
+	void listWithoutFilterReturnsAllAccountsWithRoundedBalancesAndZeroWhenNoTransactions() {
 		Account withTransactions = account(1L, 0);
 		Account withoutTransactions = account(2L, 0);
 		when(accountRepository.search(USER_ID, null, null, PAGEABLE))
 				.thenReturn(new PageImpl<>(List.of(withTransactions, withoutTransactions)));
-		when(accountRepository.findBalances(List.of(1L, 2L), true)).thenReturn(List.of(balance(1L, "150.50")));
+		when(accountRepository.findBalances(List.of(1L, 2L), true)).thenReturn(List.of(balance(1L, "150.5050")));
 		AccountResponse first = response(1L);
 		AccountResponse second = response(2L);
-		when(accountMapper.toResponse(withTransactions, new BigDecimal("150.50"))).thenReturn(first);
-		when(accountMapper.toResponse(withoutTransactions, AccountService.ZERO_BALANCE)).thenReturn(second);
+		when(accountMapper.toResponse(withTransactions, new BigDecimal("150.51"))).thenReturn(first);
+		when(accountMapper.toResponse(withoutTransactions, ZERO_BALANCE)).thenReturn(second);
 
 		Page<AccountResponse> result = service.list(null, null, true, PAGEABLE);
 
@@ -92,7 +96,7 @@ class AccountServiceTest {
 				.thenReturn(new PageImpl<>(List.of(account)));
 		when(accountRepository.findBalances(List.of(1L), false)).thenReturn(List.of());
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
+		when(accountMapper.toResponse(account, ZERO_BALANCE)).thenReturn(response);
 
 		Page<AccountResponse> result = service.list(false, "  sav ", false, PAGEABLE);
 
@@ -120,9 +124,9 @@ class AccountServiceTest {
 	void getReturnsAccountWithBalance() {
 		Account account = account(1L, 0);
 		when(accountRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(account));
-		when(accountRepository.findBalances(List.of(1L), false)).thenReturn(List.of(balance(1L, "-20")));
+		when(accountRepository.findBalances(List.of(1L), false)).thenReturn(List.of(balance(1L, "-20.0000")));
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, new BigDecimal("-20"))).thenReturn(response);
+		when(accountMapper.toResponse(account, new BigDecimal("-20.00"))).thenReturn(response);
 
 		assertThat(service.get(1L, false)).isEqualTo(response);
 	}
@@ -139,12 +143,12 @@ class AccountServiceTest {
 		AccountCreateRequest request = new AccountCreateRequest("Wallet", "USD", AccountType.CASH, null);
 		Currency usd = new Currency();
 		when(currencyRepository.findByCode("USD")).thenReturn(Optional.of(usd));
-		Account account = new Account();
+		Account account = account(1L, 0);
 		account.setActive(false);
 		when(accountMapper.toEntity(request)).thenReturn(account);
 		when(accountRepository.save(account)).thenReturn(account);
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
+		when(accountMapper.toResponse(account, ZERO_BALANCE)).thenReturn(response);
 
 		assertThat(service.create(request)).isEqualTo(response);
 		assertThat(account.getUserId()).isEqualTo(USER_ID);
@@ -173,7 +177,7 @@ class AccountServiceTest {
 		when(accountRepository.saveAndFlush(account)).thenReturn(account);
 		when(accountRepository.findBalances(List.of(1L), true)).thenReturn(List.of());
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
+		when(accountMapper.toResponse(account, ZERO_BALANCE)).thenReturn(response);
 
 		assertThat(service.update(1L, request)).isEqualTo(response);
 		verify(accountMapper).update(request, account);
@@ -196,7 +200,7 @@ class AccountServiceTest {
 		when(accountRepository.saveAndFlush(account)).thenReturn(account);
 		when(accountRepository.findBalances(List.of(1L), true)).thenReturn(List.of());
 		AccountResponse response = response(1L);
-		when(accountMapper.toResponse(account, AccountService.ZERO_BALANCE)).thenReturn(response);
+		when(accountMapper.toResponse(account, ZERO_BALANCE)).thenReturn(response);
 
 		assertThat(service.changeActive(1L, new AccountActiveRequest(false, 2L))).isEqualTo(response);
 		assertThat(account.isActive()).isFalse();

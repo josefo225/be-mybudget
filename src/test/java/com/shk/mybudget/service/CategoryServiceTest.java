@@ -465,6 +465,17 @@ class CategoryServiceTest {
 		verify(categoryRepository, never()).saveAndFlush(any());
 	}
 
+	@Test
+	void branchIdsAreTheCategoryAndItsDescendants() {
+		Category food = category(1L, "Food", null);
+		Category groceries = category(2L, "Groceries", food);
+		givenCategories(food, groceries, category(3L, "Supermarket", groceries), category(4L, "Home", null));
+
+		assertThat(service.branchIds(1L)).containsExactlyInAnyOrder(1L, 2L, 3L);
+		assertThat(service.branchIds(3L)).containsExactly(3L);
+		assertThat(service.branchIds(9L)).containsExactly(9L);
+	}
+
 	private void givenCategories(Category... categories) {
 		when(categoryRepository.findByUserId(USER_ID)).thenReturn(List.of(categories));
 	}
