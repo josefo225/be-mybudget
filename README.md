@@ -13,11 +13,24 @@ Java 25, Spring Boot 4, Gradle, PostgreSQL.
 
 **Needs:** Java 25 and Docker.
 
+**Working on mybudget** (the database in Docker, the app from Gradle):
+
 ```bash
-docker compose up -d   # PostgreSQL on 127.0.0.1:5432, created from sql/script.sql
-./gradlew bootRun      # the API with the "local" profile
-./gradlew test         # unit tests (no database needed)
+docker compose up -d postgres   # PostgreSQL on 127.0.0.1:5432, created from sql/script.sql
+./gradlew bootRun               # the API with the "local" profile
+./gradlew test                  # unit tests (no database needed)
 ```
+
+**Working on the frontend**, with only Docker (no JDK):
+
+```bash
+docker compose up -d --build    # PostgreSQL and mybudget (built from the Dockerfile)
+docker compose logs -f mybudget # its logs
+docker compose stop mybudget    # before ./gradlew bootRun: both use ports 8082 and 8092
+```
+
+Run the first command again after pulling changes: it rebuilds the image. The `Dockerfile` is for
+local development only, not a production image.
 
 | What | URL |
 |---|---|
@@ -25,7 +38,7 @@ docker compose up -d   # PostgreSQL on 127.0.0.1:5432, created from sql/script.s
 | Swagger UI (local only) | http://localhost:8082/swagger-ui.html |
 | Monitoring (actuator) | http://localhost:8092/actuator/health, `/info`, `/prometheus` |
 
-The `local` profile (`application-local.properties`, set by `bootRun`) points to the Docker
+The `local` profile (`application-local.properties`, set by `bootRun` and `compose.yaml`) points to the Docker
 database and to gatekeeper on `http://localhost:8081`, enables Swagger UI and health details,
 and logs request bodies and SQL with their values. Never use it outside a developer's machine.
 
