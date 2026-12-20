@@ -93,15 +93,27 @@ and its limits, to show next to the field:
 | `auth.unauthenticated` | 401 | — | The access token is missing, invalid, expired or for another app; refresh it or log in |
 | `auth.forbidden` | 403 | — | The user's token doesn't have the `USER` role in mybudget |
 | `account.notFound` | 404 | `id` | Account doesn't exist or belongs to another user |
+| `account.unknown` | 422 | `accountId` | The account sent in the body doesn't exist or belongs to another user |
+| `account.inactive` | 422 | `accountId` | The account is closed: its transactions can't be created, edited or deleted until it is reopened |
+| `transaction.notFound` | 404 | `id` | Transaction doesn't exist or belongs to another user |
+| `transaction.initialExists` | 422 | `accountId` | The account already has an initial balance |
+| `transaction.initialCategory` | 422 | — | An initial balance can't have a category |
+| `transaction.initialStatusFixed` | 422 | — | A transaction can't change to or from `INITIAL` |
+| `transaction.reconciled` | 422 | — | A reconciled transaction can't be edited or deleted; change its status first |
+| `transaction.exchangeRateRequired` | 422 | `currencyCode` | The account isn't in the base currency, so the exchange rate is needed |
 | `currency.unknown` | 422 | `currencyCode` | Unknown currency code |
 | `category.notFound` | 404 | `id` | Category doesn't exist or belongs to another user |
+| `category.unknown` | 422 | `categoryId` | The category sent in the body doesn't exist or belongs to another user |
+| `category.inactive` | 422 | `categoryId` | The category is closed |
 | `category.parentUnknown` | 422 | `parentId` | The parent category doesn't exist or belongs to another user |
 | `category.parentInactive` | 422 | `parentId` | The parent category is closed (on create, move or reopen) |
 | `category.parentCycle` | 422 | `parentId` | A category can't be moved under itself or one of its descendants |
 | `category.nameTaken` | 422 | `name` | Another category at the same level already has this name (closed ones too) |
 | `category.maxDepth` | 422 | `maxDepth` | The category (with its descendants, when moving) would go deeper than `maxDepth` levels |
 | `configuration.unknown` | 422 | `name` | Unknown setting name |
-| `configuration.alreadySet` | 422 | `name` | The setting is already set and can't be changed (e.g. the base currency) |
+| `configuration.notFound` | 404 | `id` (the name) | The setting isn't set yet: create it with `POST` |
+| `configuration.alreadySet` | 422 | `name` | The setting is already set. Change it with `PUT`, except the base currency, which can't be changed |
+| `configuration.invalidValue` | 422 | `name`, `min`, `max` | The value must be a whole number between `min` and `max` |
 | `configuration.baseCurrencyMissing` | 422 | — | The user hasn't set the base currency yet (signup not finished); ask for it |
 | `conflict.version` | 409 | — | Changed by someone else; reload and retry |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
@@ -116,6 +128,8 @@ Not-found codes always follow `<resource>.notFound` with `args.id`.
 | `NotBlank` | — | Required text, can't be empty |
 | `NotNull` | — | Required value |
 | `Size` | `min`, `max` | Text length between `min` and `max` |
+| `Positive` | — | Must be greater than 0 |
+| `Digits` | `integer`, `fraction` | At most `integer` digits before the decimal point and `fraction` after it |
 
 **What is never translated:** user data (account, category and budget names, descriptions,
 bank names). Currency names can be shown in the user's language with
@@ -128,7 +142,9 @@ calculation (allowed).
 - **Idempotency:** creating a transaction or a transfer requires an `Idempotency-Key` header
   with a UUID (`crypto.randomUUID()`). Generate it **once per user action** and send the same
   key on every retry of that action; a new action gets a new key. A retry with the same key
-  returns the already-created transaction instead of a duplicate.
+  returns the already-created transaction (also `201`) instead of a duplicate. A missing key or
+  one that isn't a UUID is a `400`. If a retry arrives while the first request is still running,
+  it can get `409 conflict.data`: retry again with the **same** key.
 - **Updates (optimistic locking):** editable resources have a `version` number. Send back
   the `version` you loaded. If the API answers `409`, the data changed elsewhere: reload it
   and let the user retry.
@@ -145,6 +161,12 @@ necessary and approved by the project owner.
 - Money is sent and received as **strings** in plain notation (`"1000.5000"`), never JSON
   numbers, so it is never turned into a floating-point number. Show it as it comes (format
   it for display only); send amounts in requests as strings too (`"amount": "150.25"`).
+- **Decimals:** the backend already rounds to the user's settings `amountDecimals` and
+  `rateDecimals` (see [Configuration](#configuration)); don't round again. They are only for
+  display: the user can type up to 4 decimals in an amount and 6 in a rate, whatever the
+  settings, and they are stored as sent.
+- **Edit forms:** load the resource with its own `GET /{id}`, never from a list row. Lists are
+  rounded; the single resource has the exact numbers, so saving it loses nothing.
 - Each currency has a `symbol` (e.g. `₡`, `$`) to show next to amounts. Several currencies
   can share a symbol (USD and MXN are both `$`), so show the code where it could be ambiguous.
 - Each transaction amount is in its account's currency, plus the `exchangeRate` to the
@@ -164,7 +186,8 @@ necessary and approved by the project owner.
   (money out). The UI decides signs and colors.
 - **Statuses:** `INITIAL` (account's initial balance), `PROJECTED` (planned), `PENDING`
   (happened, not yet in the bank), `RECONCILED` (confirmed with the bank statement).
-  `RECONCILED` transactions can't be deleted.
+  `INITIAL`: one per account, without a category, and its status never changes.
+  `RECONCILED` transactions can't be edited or deleted: offer "change back to pending" first.
 - **Balance:** each account has one `balance`, computed by the backend (never by the
   client). By default it includes all statuses; `includeProjected=false` leaves out
   `PROJECTED` transactions (the money you actually have now).
@@ -226,8 +249,46 @@ Response (`AccountResponse`):
 | `PUT` | `/accounts/{id}` | `{ name, accountType, bank?, version }` | Edits the details. The currency can't change. Send all fields. |
 | `PATCH` | `/accounts/{id}/active` | `{ active, version }` | Closes (`false`) or reopens (`true`) the account. |
 
-There is no delete: accounts are closed. The initial balance of an account will be added as
-an `INITIAL` transaction (Transactions feature).
+There is no delete: accounts are closed, and a closed account's transactions are read-only. The
+initial balance is an `INITIAL` transaction (see [Transactions](#transactions)). `balance` is
+rounded to `amountDecimals`.
+
+### Transactions
+
+Response (`TransactionResponse`):
+
+```json
+{ "id": 7, "date": "2026-12-20",
+  "account": { "id": 1, "name": "Card",
+               "currency": { "code": "CRC", "name": "Costa Rican colón", "symbol": "₡" } },
+  "description": "Lunch", "type": "OUTFLOW",
+  "amount": "2500.5000", "exchangeRate": "0.001950", "baseAmount": "4.88",
+  "category": { "id": 5, "name": "Food" }, "status": "PENDING",
+  "bankDate": null, "bankReference": null, "bankDescription": null, "version": 0 }
+```
+
+`baseAmount` is `amount × exchangeRate` in the user's base currency, always rounded to
+`amountDecimals`. `category` is `null` when not categorized.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/transactions` | — | Paged, newest date first. Optional filters, all combined: `accountId`, `categoryId` (with its subcategories), `uncategorized=true` (only those that still need a category; initial balances are left out, since they never have one), `type`, `status`, `dateFrom` and `dateTo` (`YYYY-MM-DD`, both included), `description` (part of the description, the bank description or the bank reference, like the name search). Amounts and rates are rounded. |
+| `GET` | `/transactions/{id}` | — | Exact `amount` and `exchangeRate`: use it for the edit form. |
+| `POST` | `/transactions` | `{ accountId, date, description, type, amount, exchangeRate?, categoryId?, status, bankDate?, bankReference?, bankDescription? }` | `201`. Needs the `Idempotency-Key` header. |
+| `PUT` | `/transactions/{id}` | `{ date, description, type, amount, exchangeRate?, categoryId?, bankDate?, bankReference?, bankDescription?, version }` | Send all fields: a missing optional field is cleared. The account can't change (delete and create again); the status has its own endpoint. |
+| `PATCH` | `/transactions/{id}/status` | `{ status, version }` | Changes the status, also from `RECONCILED` back to `PENDING`. |
+| `DELETE` | `/transactions/{id}` | — | `204`. **Permanent**: ask the user to confirm. |
+
+- **Exchange rate:** show the field, as required, only when the account's currency isn't the base
+  currency. Otherwise don't send it: the backend uses 1 and ignores any value.
+- **Initial balance:** a `POST` with status `INITIAL` and no category. Money in the account is an
+  `INFLOW`; a card's debt is an `OUTFLOW`.
+- **Category:** offer only open ones. A transaction keeps a category that was closed later, so
+  show it in the edit form even if it isn't in the picker.
+- `description` max 255 characters, `bankReference` 120, `bankDescription` 255 (blank bank fields
+  are saved as `null`).
+- `422` codes: `configuration.baseCurrencyMissing`, `account.unknown`, `account.inactive`,
+  `category.unknown`, `category.inactive` and the `transaction.*` codes.
 
 ### Categories
 
@@ -269,11 +330,18 @@ optional `description` written by the user (`null` when not given). Known names:
   `baseCurrency`, ask for it before anything else and `POST` it. It **can't be changed** yet
   (`422 configuration.alreadySet`); a future feature will allow it. Endpoints that need it
   (transactions, budgets) answer `422 configuration.baseCurrencyMissing` while it is missing.
+- `amountDecimals` — decimals of the amounts and balances in responses: `"0"` to `"4"`. Not set = 4.
+- `rateDecimals` — decimals of the exchange rates in responses: `"0"` to `"6"`. Not set = 6. With
+  few decimals a small rate looks like zero (`0.001950` with 2 decimals is `0.00`): warn the user.
+
+The decimals settings are optional and can be changed. They only affect what is shown, never what
+is stored or calculated.
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `GET` | `/configuration` | — | The user's stored settings, sorted by name: a plain array, **not paged**. `[]` = signup not finished. |
-| `POST` | `/configuration` | `{ name, value, description? }` | `201`. Sets a setting once. `422`: `configuration.unknown`, `configuration.alreadySet`, `currency.unknown`. `name` max 100 characters, `value` max 500, `description` max 255 (blank is saved as `null`). |
+| `POST` | `/configuration` | `{ name, value, description? }` | `201`. Sets a setting for the first time. `422`: `configuration.unknown`, `configuration.alreadySet`, `configuration.invalidValue`, `currency.unknown`. `name` max 100 characters, `value` max 500, `description` max 255 (blank is saved as `null`). |
+| `PUT` | `/configuration/{name}` | `{ value, description?, version }` | Changes a setting already set (`404 configuration.notFound` otherwise). Not for `baseCurrency` (`422 configuration.alreadySet`). |
 
 ```json
 [ { "name": "baseCurrency", "value": "USD", "description": "Main currency", "version": 0 } ]

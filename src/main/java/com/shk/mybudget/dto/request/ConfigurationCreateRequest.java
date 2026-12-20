@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * Body of {@code POST /api/v1/configuration}: sets a setting once, e.g.
+ * Body of {@code POST /api/v1/configuration}: sets a setting, e.g.
  * {@code {"name": "baseCurrency", "value": "USD"}}.
  *
  * @param name        a known setting name (see {@code ConfigurationService})

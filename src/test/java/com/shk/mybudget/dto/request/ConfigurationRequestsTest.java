@@ -10,6 +10,7 @@ class ConfigurationRequestsTest {
 	void blankDescriptionBecomesNull() {
 		assertThat(new ConfigurationCreateRequest("baseCurrency", "USD", "  ").description()).isNull();
 		assertThat(new ConfigurationCreateRequest("baseCurrency", "USD", "").description()).isNull();
+		assertThat(new ConfigurationUpdateRequest("2", " ", 0L).description()).isNull();
 	}
 
 	@Test

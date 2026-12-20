@@ -95,10 +95,48 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/cat
   -d '{"active": true, "version": 1}'
 ```
 
+## Transactions
+
+```bash
+# List (newest first). All filters are optional; categoryId includes its subcategories;
+# description also looks in the bank description and reference
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/transactions?accountId=1&categoryId=1&type=OUTFLOW&status=PENDING&dateFrom=2026-12-01&dateTo=2026-12-31&description=lunch&page=0&size=20&sort=date,desc"
+
+# Only those that still need a category
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/transactions?uncategorized=true"
+
+# Get one (exact amount and rate, for editing)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/transactions/1
+
+# Create. A new Idempotency-Key (UUID) per action; the same one on a retry returns the first transaction.
+# exchangeRate only when the account isn't in the base currency
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/transactions \
+  -H "Content-Type: application/json" -H "Idempotency-Key: 7f0c1a52-3b0e-4c0f-9d53-2f1f4f1f7a01" \
+  -d '{"accountId": 1, "date": "2026-12-20", "description": "Lunch", "type": "OUTFLOW", "amount": "10.50", "categoryId": 1, "status": "PENDING"}'
+
+# Initial balance (one per account, no category; a card's debt is an OUTFLOW)
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/transactions \
+  -H "Content-Type: application/json" -H "Idempotency-Key: 7f0c1a52-3b0e-4c0f-9d53-2f1f4f1f7a02" \
+  -d '{"accountId": 1, "date": "2026-12-01", "description": "Initial balance", "type": "INFLOW", "amount": "1000", "status": "INITIAL"}'
+
+# Update (all fields, with the version you loaded; the account can't change)
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/transactions/1 \
+  -H "Content-Type: application/json" \
+  -d '{"date": "2026-12-20", "description": "Dinner", "type": "OUTFLOW", "amount": "20.25", "categoryId": 1, "bankDate": "2026-12-21", "bankReference": "REF-1", "bankDescription": "RESTAURANT", "version": 0}'
+
+# Change the status (a RECONCILED transaction must go back to PENDING before editing or deleting it)
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/transactions/1/status \
+  -H "Content-Type: application/json" \
+  -d '{"status": "RECONCILED", "version": 1}'
+
+# Delete (permanent)
+curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8082/api/v1/transactions/1
+```
+
 ## Configuration
 
 The user's settings. The base currency has no default: set it once (signup); it can't be
-changed yet.
+changed yet. `amountDecimals` (0-4) and `rateDecimals` (0-6) are the decimals shown in responses.
 
 ```bash
 # List settings (not paged; [] = base currency not set yet)
@@ -108,6 +146,16 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/configuratio
 curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/configuration \
   -H "Content-Type: application/json" \
   -d '{"name": "baseCurrency", "value": "USD", "description": "Main currency"}'
+
+# Set the decimals shown in amounts and balances
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/configuration \
+  -H "Content-Type: application/json" \
+  -d '{"name": "amountDecimals", "value": "2"}'
+
+# Change them (with the version you loaded; not for baseCurrency)
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/configuration/amountDecimals \
+  -H "Content-Type: application/json" \
+  -d '{"value": "3", "version": 0}'
 ```
 
 ## Monitoring

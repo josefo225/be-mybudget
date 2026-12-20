@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -19,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.shk.mybudget.dto.request.ConfigurationCreateRequest;
+import com.shk.mybudget.dto.request.ConfigurationUpdateRequest;
 import com.shk.mybudget.dto.response.ConfigurationResponse;
 import com.shk.mybudget.exception.BusinessRuleException;
 import com.shk.mybudget.service.ConfigurationService;
@@ -91,6 +93,27 @@ class ConfigurationControllerTest {
 				.andExpect(jsonPath("$.code").value("request.validation"))
 				.andExpect(jsonPath("$.errors.value.code").value("NotBlank"));
 		verify(service, never()).create(any());
+	}
+
+	@Test
+	void updateReturnsTheSetting() throws Exception {
+		when(service.update("amountDecimals", new ConfigurationUpdateRequest("2", null, 1L)))
+				.thenReturn(new ConfigurationResponse("amountDecimals", "2", null, 2));
+
+		mockMvc.perform(put("/api/v1/configuration/amountDecimals").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"value\":\"2\",\"version\":1}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.value").value("2"))
+				.andExpect(jsonPath("$.version").value(2));
+	}
+
+	@Test
+	void updateWithoutVersionReturns400() throws Exception {
+		mockMvc.perform(put("/api/v1/configuration/amountDecimals").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"value\":\"2\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.version.code").value("NotNull"));
+		verify(service, never()).update(any(), any());
 	}
 
 	@Test

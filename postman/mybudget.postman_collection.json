@@ -27,6 +27,7 @@
     { "key": "managementUrl", "value": "http://localhost:8092/actuator" },
     { "key": "accountId", "value": "1" },
     { "key": "categoryId", "value": "1" },
+    { "key": "transactionId", "value": "1" },
     { "key": "parentCategoryId", "value": "1" }
   ],
   "item": [
@@ -277,6 +278,266 @@
       ]
     },
     {
+      "name": "Transactions",
+      "item": [
+        {
+          "name": "List transactions",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ],
+              "query": [
+                {
+                  "key": "accountId",
+                  "value": "{{accountId}}",
+                  "description": "Optional",
+                  "disabled": true
+                },
+                {
+                  "key": "categoryId",
+                  "value": "{{categoryId}}",
+                  "description": "Optional: the category and its subcategories",
+                  "disabled": true
+                },
+                {
+                  "key": "uncategorized",
+                  "value": "true",
+                  "description": "Optional: true = only those that still need a category",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "OUTFLOW",
+                  "description": "Optional: INFLOW or OUTFLOW",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "description": "Optional: INITIAL, PROJECTED, PENDING or RECONCILED",
+                  "disabled": true
+                },
+                {
+                  "key": "dateFrom",
+                  "value": "2026-12-01",
+                  "description": "Optional, included",
+                  "disabled": true
+                },
+                {
+                  "key": "dateTo",
+                  "value": "2026-12-31",
+                  "description": "Optional, included",
+                  "disabled": true
+                },
+                {
+                  "key": "description",
+                  "value": "lunch",
+                  "description": "Optional: part of the description, bank description or bank reference, ignoring case and accents",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "From 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Max 100",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "date,desc",
+                  "description": "Default: newest first",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Amounts and rates rounded to the user's decimals."
+          }
+        },
+        {
+          "name": "Get transaction",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "description": "Exact amount and exchangeRate, for editing."
+          }
+        },
+        {
+          "name": "Create transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New per action; the same one on a retry"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": {{accountId}},\n  \"date\": \"2026-12-20\",\n  \"description\": \"Lunch\",\n  \"type\": \"OUTFLOW\",\n  \"amount\": \"10.50\",\n  \"categoryId\": {{categoryId}},\n  \"status\": \"PENDING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "Add exchangeRate (e.g. \"0.00195\") when the account isn't in the base currency (422 transaction.exchangeRateRequired). To test a retry, replace {{$guid}} with a fixed UUID and send it twice: the same transaction comes back."
+          }
+        },
+        {
+          "name": "Create initial balance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New per action; the same one on a retry"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": {{accountId}},\n  \"date\": \"2026-12-01\",\n  \"description\": \"Initial balance\",\n  \"type\": \"INFLOW\",\n  \"amount\": \"1000\",\n  \"status\": \"INITIAL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions"
+              ]
+            },
+            "description": "One per account (422 transaction.initialExists), without a category. A card's debt is an OUTFLOW."
+          }
+        },
+        {
+          "name": "Update transaction",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-12-20\",\n  \"description\": \"Dinner\",\n  \"type\": \"OUTFLOW\",\n  \"amount\": \"20.25\",\n  \"categoryId\": {{categoryId}},\n  \"bankDate\": \"2026-12-21\",\n  \"bankReference\": \"REF-1\",\n  \"bankDescription\": \"RESTAURANT\",\n  \"version\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "description": "Send all fields and the version you loaded. The account can't change. A RECONCILED transaction returns 422 transaction.reconciled; a closed account, 422 account.inactive."
+          }
+        },
+        {
+          "name": "Change status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RECONCILED\",\n  \"version\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}",
+                "status"
+              ]
+            },
+            "description": "Never to or from INITIAL (422 transaction.initialStatusFixed)."
+          }
+        },
+        {
+          "name": "Delete transaction",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/transactions/{{transactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "{{transactionId}}"
+              ]
+            },
+            "description": "Permanent. 204. Not for RECONCILED transactions."
+          }
+        }
+      ]
+    },
+    {
       "name": "Configuration",
       "item": [
         {
@@ -307,6 +568,69 @@
               "path": ["configuration"]
             },
             "description": "Set once (signup); it can't be changed yet (422 configuration.alreadySet). Unknown currency: 422 currency.unknown. description is optional."
+          }
+        },
+        {
+          "name": "Set amount decimals",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"amountDecimals\",\n  \"value\": \"2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/configuration",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "configuration"
+              ]
+            },
+            "description": "Decimals shown in amounts and balances: 0-4 (default 4). rateDecimals is the same for exchange rates: 0-6 (default 6). Out of range: 422 configuration.invalidValue."
+          }
+        },
+        {
+          "name": "Change amount decimals",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"value\": \"3\",\n  \"version\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/configuration/amountDecimals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "configuration",
+                "amountDecimals"
+              ]
+            },
+            "description": "Only for settings already set (404 otherwise). baseCurrency can't be changed (422 configuration.alreadySet)."
           }
         }
       ]

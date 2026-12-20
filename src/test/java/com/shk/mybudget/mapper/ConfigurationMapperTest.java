@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 import com.shk.mybudget.dto.request.ConfigurationCreateRequest;
+import com.shk.mybudget.dto.request.ConfigurationUpdateRequest;
 import com.shk.mybudget.dto.response.ConfigurationResponse;
 import com.shk.mybudget.entity.Configuration;
 
@@ -40,5 +41,20 @@ class ConfigurationMapperTest {
 		assertThat(configuration.getId()).isNull();
 		assertThat(configuration.getUserId()).isNull();
 		assertThat(configuration.getVersion()).isZero();
+	}
+
+	@Test
+	void updateCopiesValueAndDescriptionOnly() {
+		Configuration configuration = new Configuration();
+		configuration.setName("amountDecimals");
+		configuration.setValue("2");
+		configuration.setVersion(3);
+
+		mapper.update(new ConfigurationUpdateRequest("4", "More detail", 1L), configuration);
+
+		assertThat(configuration.getName()).isEqualTo("amountDecimals");
+		assertThat(configuration.getValue()).isEqualTo("4");
+		assertThat(configuration.getDescription()).isEqualTo("More detail");
+		assertThat(configuration.getVersion()).isEqualTo(3);
 	}
 }

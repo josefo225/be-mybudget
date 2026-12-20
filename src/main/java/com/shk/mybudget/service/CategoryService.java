@@ -105,6 +105,20 @@ public class CategoryService {
 		return categoryMapper.toResponse(category);
 	}
 
+	/**
+	 * A category's id and those of all its descendants, to filter by a whole branch. An unknown
+	 * category gives only its own id (it matches nothing).
+	 */
+	public Set<Long> branchIds(Long id) {
+		Map<Long, Category> categories = loadAll();
+		Set<Long> ids = new HashSet<>();
+		ids.add(id);
+		if (categories.containsKey(id)) {
+			descendants(categories.get(id), categories.values()).forEach(category -> ids.add(category.getId()));
+		}
+		return ids;
+	}
+
 	@Transactional
 	public CategoryResponse create(CategoryCreateRequest request) {
 		Map<Long, Category> categories = loadAll();
