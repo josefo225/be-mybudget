@@ -1,10 +1,13 @@
 # Features
 
-Work on one feature at a time. New features discovered during a session go into the backlog.
+Work on one feature at a time, in the order listed. New features discovered during a session go
+into the phase they fit.
 
 Status: `[ ]` todo · `[~]` in progress · `[x]` done
 
-## Backlog
+## Phase 1 — foundation, login and transactions
+
+The goal: users log in through gatekeeper and record their transactions and transfers.
 
 - [x] **Project setup:** clean the Gradle build (remove the `auth-server` include, Flyway and
       security dependencies), base packages, Problem Details handler, CORS, `CurrentUser`,
@@ -45,10 +48,36 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       remove `spring.mvc.problemdetails.enabled` (no effect with `GlobalExceptionHandler`) and
       `server.shutdown=graceful` (the default), and the unused
       `BusinessRuleException(code, message)` constructor.
+- [x] **Gatekeeper standards:** what gatekeeper does better, brought here: name search with
+      `%`, `_` and `\` matched literally (`TextSearch`), no database defaults outside the
+      `local` profile, Swagger only in the `local` profile, `README.md` with a *Deploy* section
+      (and the "Deployment notes" rule), pinned project name and health check in
+      `compose.yaml`, lazy relations loaded in batches, rule to never log tokens. Features
+      organized in phases.
+- [ ] **Connect to gatekeeper:** gatekeeper is a separate identity service (own repo and
+      database, port 8081) shared by the owner's apps; its backend is ready. Follow its
+      `INTEGRATION.md`. In mybudget: OAuth2 resource server validating gatekeeper's JWT
+      (`issuer-uri`), `aud = mybudget` required, `CurrentUser` reads the user id from `sub`
+      (drop the hardcoded user), every API endpoint closed by default, 401 and 403 as Problem
+      Details (codes `auth.unauthenticated` and `auth.forbidden`, as in gatekeeper), with
+      tests for the access rules. Register `mybudget` and its `mybudget-web` client in
+      gatekeeper. Signup happens in gatekeeper with no access until an admin grants
+      `mybudget`; on the first login with access the app sets the base currency
+      (`POST /configuration`).
+      Users are soft deleted in gatekeeper; their mybudget data stays, so no cross-service
+      delete is needed.
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
       Initial balance of an account as an `INITIAL` transaction. When the account's currency
       is the base currency, the backend sets `exchangeRate` to 1 (the client doesn't send it).
 - [ ] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
+- [ ] **Local Docker image:** a `Dockerfile` and a `mybudget` service in `compose.yaml` (as
+        in gatekeeper), so the frontend can be developed with only Docker, without a JDK or
+        `bootRun`.
+
+## Phase 2 — business logic
+
+The goal: plan and analyze money on top of the recorded transactions.
+
 - [ ] **Budgets:** a user can have several budgets, each with a unique name, a period
       (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
       chooses a start date (not stored); the backend sums the transactions in that period by
@@ -62,22 +91,20 @@ Status: `[ ]` todo · `[~]` in progress · `[x]` done
       rule has a single account.
 - [ ] **Reports:** summaries by period, category and account.
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
-- [ ] **Connect to gatekeeper:** gatekeeper is a separate identity service (own repo and
-      database, port 8081) shared by the owner's apps; it must be usable first. In mybudget:
-      OAuth2 resource server validating gatekeeper's JWT (`issuer-uri`), `aud = mybudget`
-      required, `CurrentUser` reads the user id from `sub` (drop the hardcoded user), 401
-      without a valid token (Problem Details with a code). Signup happens in gatekeeper with
-      no access until an admin grants `mybudget`; on the first login with access the app sets
-      the base currency (`POST /configuration`).
-      Users are soft deleted in gatekeeper; their mybudget data stays, so no cross-service
-      delete is needed.
+
+## Phase 3 — the rest
+
+Testing, monitoring and tooling.
+
 - [ ] **Integration tests:** test the whole system against a real PostgreSQL with
       Testcontainers (needs Docker), loading `sql/script.sql`. Implemented later.
 - [ ] **Monitoring dashboards:** Prometheus and Grafana containers in `compose.yaml`
       (Prometheus scrapes `http://host:8092/actuator/prometheus`), with graphs of requests per
       endpoint, average duration (`rate(sum) / rate(count)`), p95/p99 from the histogram, and
       errors by status.
+
 - [ ] **Change base currency:** allow a user to change their base currency (forbidden until
-      then: `configuration.alreadySet`) and recalculate the stored exchange rates of all their
-      transactions. To decide: the rate source (e.g. one conversion rate given by the user at
-      the change, or historical rates).
+  then: `configuration.alreadySet`) and recalculate the stored exchange rates of all their
+  transactions. To decide: the rate source (e.g. one conversion rate given by the user at
+  the change, or historical rates).
+

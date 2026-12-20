@@ -8,7 +8,8 @@ as backend features are built.
 
 - Base URL: `http://localhost:8082/api/v1/...` (local). Endpoints are listed in
   [Endpoints](#endpoints) as features are built; Swagger UI is at
-  `http://localhost:8082/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`).
+  `http://localhost:8082/swagger-ui.html` (OpenAPI JSON at `/v3/api-docs`), only when the
+  backend runs locally (`bootRun`): production doesn't publish them.
 - CORS allows: `http://localhost:5173` (Vite dev server), `capacitor://localhost`,
   `https://localhost`, `http://localhost`.
 - **No authentication yet.** The backend uses one hardcoded user. Login will come from
@@ -36,6 +37,7 @@ as backend features are built.
   max 100) and `sort` (e.g. `sort=date,desc`).
 - **Name search:** every paged list and the category tree accept an optional `name` filter
   that matches part of the name, ignoring case and accents (`habitacion` finds `Habitación`).
+  `%`, `_` and `\` are normal characters, not wildcards: send what the user typed (URL encoded).
   Blank = no filter. The short fixed lists (`/currencies`, `/configuration`) have none.
 - **Request id:** every response has an `X-Request-Id` header (exposed to the browser by
   CORS), and every error body has the same value as `requestId`. The client may send its

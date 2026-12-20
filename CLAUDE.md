@@ -10,8 +10,9 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
    necessary, explain why the simple one is not enough.
 2. **Work by features.** All work is organized as features listed in [FEATURES.md](FEATURES.md).
    - Work on **one feature at a time**.
-   - If a new feature is discovered during a session, add it to `FEATURES.md` (backlog)
-     and to the session's todo list. Do not start it until the current one is finished.
+   - If a new feature is discovered during a session, add it to `FEATURES.md` (in the
+     phase it fits: 1 foundation, 2 business logic, 3 the rest) and to the session's todo list.
+     Do not start it until the current one is finished.
 
 ## Working rules
 
@@ -35,6 +36,11 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   errors, domain rules the UI must follow), add it to [FRONTEND.md](FRONTEND.md) in the same
   change.
 
+- **Deployment notes.** When a feature adds something a deployment needs (a property, a file, a
+  secret, a database step, a network rule), add it to the *Deploy* section of
+  [README.md](README.md) in the same change (a new setting goes in its settings table, with its
+  environment variable), so no setting is forgotten when deploying.
+
 - **Temporary fixes are hardcoded** with a `TEMPORARY:` comment that explains what replaces
   them and when. Configuration properties and environment variables are only for settings
   that will stay.
@@ -47,6 +53,10 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **Ports (local):** the mybudget API runs on `8082`; `8081` is the `gatekeeper` identity
   service (separate project). Each service's actuator (monitoring) port is its API port + 10:
   `8092` for mybudget, `8091` for gatekeeper. Management ports are never public.
+- **Settings:** production settings are environment variables (documented in the README's
+  settings table). Required settings (the database) have **no defaults** in
+  `application.properties`, so a deployment that forgets one fails at startup; the local values
+  live in `application-local.properties` (profile `local`, set by `bootRun`).
 - **Language:** everything in code is English (names, comments, SQL, messages).
 - **API:** versioned under `/api/v1/...`, thin controllers, business logic in services,
   errors as RFC 9457 Problem Details, pagination with `Pageable`.
@@ -62,7 +72,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   The frontend translates by code. Every new code goes into the table in
   [FRONTEND.md](FRONTEND.md#error-codes-and-translation).
 - **Mapping and docs:** DTOs are mapped to/from entities with MapStruct. OpenAPI/Swagger UI
-  comes from springdoc.
+  comes from springdoc, enabled **only in the `local` profile** (production doesn't publish the
+  API's description).
 - **Money:** `BigDecimal` / `NUMERIC(19,4)` with a currency code. Never `float` or `double`.
   Exchange rates are `NUMERIC(19,6)`. Each transaction amount is in its account's currency,
   plus the exchange rate to the user's base currency. In JSON, `BigDecimal` is always a
@@ -146,7 +157,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   (`Account created: id=5`, `Configuration created: name=baseCurrency`), DEBUG for details. At INFO and above, never log private data (names, amounts, descriptions, request
   bodies, database messages with values). DEBUG and TRACE are only enabled by the `local`
   profile (`application-local.properties`, set by `bootRun`), which also logs request bodies
-  and SQL with values: never use it in production. JSON logs (ECS): environment variable
+  and SQL with values: never use it in production. **Never log** tokens, the `Authorization`
+  header or cookies, at any level, not even DEBUG. JSON logs (ECS): environment variable
   `LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`.
 - **Monitoring:** Spring Boot Actuator on port `8092` exposes `health`, `info` (build info
   from `springBoot { buildInfo() }`) and `prometheus` (Micrometer). Request counts and
@@ -196,12 +208,15 @@ For a resource `Foo`:
   Specification (`extends JpaSpecificationExecutor<Foo>`) with the user plus each non-null
   filter (see `AccountRepository.search`). Every list has an optional `name` filter: part of
   the name, ignoring case and accents
-  (`unaccent(lower(name)) LIKE unaccent(lower('%' || name || '%'))` with
-  `cb.function("unaccent", String.class, ...)`). A Specification keeps unknown `sort`
+  (`TextSearch.contains("name", name)`, which also escapes `%`, `_` and `\` so they match
+  literally; never build the `LIKE` pattern by hand). A Specification keeps unknown `sort`
   properties a 400; a JPQL `@Query` would turn them into a 500.
 - Relations included in every response are loaded in the same query with
   `@EntityGraph(attributePaths = "...")` (no N+1); for the list, on an overridden
   `findAll(Specification<Foo>, Pageable)`.
+- Collections in a paged list (e.g. a budget's categories) load lazily in batches
+  (`hibernate.default_batch_fetch_size=100`), never with a fetch join or `@EntityGraph`: a
+  fetch join on a collection can't be paged in the database.
 - Computed values (sums, balances) use a native query (schema-qualified, `mybudget.table`)
   for **all rows of the page at once**, returning an interface projection
   (`repository/FooSomething.java`). Never one query per row.
