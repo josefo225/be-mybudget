@@ -3,6 +3,14 @@
 The same requests as `mybudget.postman_collection.json`. Run them from a terminal, or paste
 one into Postman (Import > Raw text). Base URL: `http://localhost:8082/api/v1`.
 
+Every API call needs a gatekeeper access token (10 minutes). Get one with Postman (the collection's
+Authorization tab, "Get New Access Token"; setup in the [README](../README.md#login-gatekeeper)),
+copy it and set it in the terminal:
+
+```bash
+TOKEN=eyJ...
+```
+
 Money is always sent and received as strings (e.g. `"150.25"`).
 
 Every response has an `X-Request-Id` header (and errors a `requestId`) to find the request
@@ -17,7 +25,7 @@ page, not UTF-8, and the API answers `400`. Put such bodies in a UTF-8 file and 
 
 ```bash
 # List currencies
-curl http://localhost:8082/api/v1/currencies
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/currencies
 ```
 
 ## Accounts
@@ -25,28 +33,28 @@ curl http://localhost:8082/api/v1/currencies
 ```bash
 # List accounts (all optional: active, name, includeProjected, page, size, sort)
 # name: part of the name, ignoring case and accents
-curl "http://localhost:8082/api/v1/accounts?active=true&name=sav&includeProjected=true&page=0&size=20&sort=name,asc"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/accounts?active=true&name=sav&includeProjected=true&page=0&size=20&sort=name,asc"
 
 # Get account
-curl "http://localhost:8082/api/v1/accounts/1?includeProjected=true"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/accounts/1?includeProjected=true"
 
 # Create account (accountType: BANK, CREDIT_CARD, CASH; bank optional)
-curl -X POST http://localhost:8082/api/v1/accounts \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/accounts \
   -H "Content-Type: application/json" \
   -d '{"name": "Savings", "currencyCode": "CRC", "accountType": "BANK", "bank": "Bank A"}'
 
 # Update account (send all editable fields and the version you loaded)
-curl -X PUT http://localhost:8082/api/v1/accounts/1 \
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/accounts/1 \
   -H "Content-Type: application/json" \
   -d '{"name": "Main savings", "accountType": "BANK", "bank": "Bank B", "version": 0}'
 
 # Close account
-curl -X PATCH http://localhost:8082/api/v1/accounts/1/active \
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/accounts/1/active \
   -H "Content-Type: application/json" \
   -d '{"active": false, "version": 0}'
 
 # Reopen account
-curl -X PATCH http://localhost:8082/api/v1/accounts/1/active \
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/accounts/1/active \
   -H "Content-Type: application/json" \
   -d '{"active": true, "version": 1}'
 ```
@@ -56,33 +64,33 @@ curl -X PATCH http://localhost:8082/api/v1/accounts/1/active \
 ```bash
 # Category tree (optional: active=true/false, name; not paged)
 # name: part of the name, ignoring case and accents; each match comes with its ancestors
-curl "http://localhost:8082/api/v1/categories?active=true&name=room"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/categories?active=true&name=room"
 
 # Get category
-curl http://localhost:8082/api/v1/categories/1
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/categories/1
 
 # Create root category (description optional)
-curl -X POST http://localhost:8082/api/v1/categories \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/categories \
   -H "Content-Type: application/json" \
   -d '{"name": "Food", "description": "Meals and groceries"}'
 
 # Create child category
-curl -X POST http://localhost:8082/api/v1/categories \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/categories \
   -H "Content-Type: application/json" \
   -d '{"name": "Groceries", "parentId": 1}'
 
 # Update / move category (send all fields; no parentId = root)
-curl -X PUT http://localhost:8082/api/v1/categories/2 \
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/categories/2 \
   -H "Content-Type: application/json" \
   -d '{"name": "Supermarket", "description": null, "parentId": 1, "version": 0}'
 
 # Close category (closes its descendants too)
-curl -X PATCH http://localhost:8082/api/v1/categories/1/active \
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/categories/1/active \
   -H "Content-Type: application/json" \
   -d '{"active": false, "version": 0}'
 
 # Reopen category (only this one; its parent must be open)
-curl -X PATCH http://localhost:8082/api/v1/categories/1/active \
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/categories/1/active \
   -H "Content-Type: application/json" \
   -d '{"active": true, "version": 1}'
 ```
@@ -94,10 +102,10 @@ changed yet.
 
 ```bash
 # List settings (not paged; [] = base currency not set yet)
-curl http://localhost:8082/api/v1/configuration
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/configuration
 
 # Set the base currency (once; again returns 422 configuration.alreadySet; description optional)
-curl -X POST http://localhost:8082/api/v1/configuration \
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/configuration \
   -H "Content-Type: application/json" \
   -d '{"name": "baseCurrency", "value": "USD", "description": "Main currency"}'
 ```
