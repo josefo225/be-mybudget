@@ -17,9 +17,6 @@ import org.springframework.data.repository.query.Param;
 
 import com.shk.mybudget.entity.Account;
 
-import jakarta.persistence.criteria.Expression;
-import jakarta.persistence.criteria.Predicate;
-
 /**
  * Account lookups load the currency in the same query, since every response includes it.
  */
@@ -40,19 +37,15 @@ public interface AccountRepository extends JpaRepository<Account, Long>, JpaSpec
 	 * @param name   {@code null} = any; otherwise part of the name, ignoring case and accents
 	 */
 	default Page<Account> search(UUID userId, Boolean active, String name, Pageable pageable) {
-		return findAll((root, query, cb) -> {
-			List<Predicate> predicates = new ArrayList<>();
-			predicates.add(cb.equal(root.get("userId"), userId));
-			if (active != null) {
-				predicates.add(cb.equal(root.get("active"), active));
-			}
-			if (name != null) {
-				Expression<String> accountName = cb.function("unaccent", String.class, cb.lower(root.get("name")));
-				Expression<String> pattern = cb.function("unaccent", String.class, cb.lower(cb.literal("%" + name + "%")));
-				predicates.add(cb.like(accountName, pattern));
-			}
-			return cb.and(predicates.toArray(Predicate[]::new));
-		}, pageable);
+		List<Specification<Account>> filters = new ArrayList<>();
+		filters.add((root, query, cb) -> cb.equal(root.get("userId"), userId));
+		if (active != null) {
+			filters.add((root, query, cb) -> cb.equal(root.get("active"), active));
+		}
+		if (name != null) {
+			filters.add(TextSearch.contains("name", name));
+		}
+		return findAll(Specification.allOf(filters), pageable);
 	}
 
 	/**
