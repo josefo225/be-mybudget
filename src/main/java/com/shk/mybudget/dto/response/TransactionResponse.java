@@ -15,6 +15,7 @@ import com.shk.mybudget.entity.TransactionType;
  * @param baseAmount   {@code amount * exchangeRate}, in the base currency, always rounded to the
  *                     user's decimals
  * @param category     {@code null} when not categorized
+ * @param transferTransactionId the other transaction of the transfer; {@code null} when it isn't one
  */
 public record TransactionResponse(
 		Long id,
@@ -30,5 +31,6 @@ public record TransactionResponse(
 		LocalDate bankDate,
 		String bankReference,
 		String bankDescription,
+		Long transferTransactionId,
 		long version) {
 }

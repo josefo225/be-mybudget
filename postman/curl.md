@@ -133,6 +133,30 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/tra
 curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8082/api/v1/transactions/1
 ```
 
+## Transfers
+
+The id is the one of either of the two transactions. Both appear in the transactions list.
+
+```bash
+# Get
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/transfers/1
+
+# Create (each amount in its account's currency; equal when the currency is the same).
+# rate is optional and only checked against the amounts. Add "baseRate" (source currency to
+# base currency) when neither account is in the base currency
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/transfers \
+  -H "Content-Type: application/json" -H "Idempotency-Key: 7f0c1a52-3b0e-4c0f-9d53-2f1f4f1f7a03" \
+  -d '{"fromAccountId": 1, "toAccountId": 2, "date": "2026-12-20", "description": "Card payment", "fromAmount": "100", "toAmount": "51230", "rate": "512.30", "status": "PENDING"}'
+
+# Change the amounts (always both, with the versions of both transactions)
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/transfers/1 \
+  -H "Content-Type: application/json" \
+  -d '{"fromAmount": "200", "toAmount": "102460", "fromVersion": 1, "toVersion": 0}'
+
+# Delete both transactions (permanent)
+curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8082/api/v1/transfers/1
+```
+
 ## Configuration
 
 The user's settings. The base currency has no default: set it once (signup); it can't be

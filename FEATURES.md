@@ -73,7 +73,9 @@ The goal: users log in through gatekeeper and record their transactions and tran
       is the base currency, the backend sets `exchangeRate` to 1 (the client doesn't send it).
       Also the display settings `amountDecimals` and `rateDecimals`, which can be changed
       (`PUT /configuration/{name}`).
-- [ ] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
+- [x] **Transfers:** atomic transfer between accounts (two linked transactions), idempotency key.
+      Both amounts are given; an optional rate is only checked against them (tolerance: 1 unit of
+      the destination currency). Only the amounts can be edited, always both.
 - [ ] **Local Docker image:** a `Dockerfile` and a `mybudget` service in `compose.yaml` (as
         in gatekeeper), so the frontend can be developed with only Docker, without a JDK or
         `bootRun`.

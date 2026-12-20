@@ -43,7 +43,7 @@ class TransactionMapperTest {
 		assertThat(response).isEqualTo(new TransactionResponse(7L, DATE,
 				new AccountSummaryResponse(1L, "Wallet", currencyResponse), "Lunch", TransactionType.OUTFLOW,
 				new BigDecimal("1.1"), new BigDecimal("2.2"), new BigDecimal("3.3"),
-				new CategorySummaryResponse(5L, "Food"), TransactionStatus.PENDING, DATE, "REF", "Bank text", 4));
+				new CategorySummaryResponse(5L, "Food"), TransactionStatus.PENDING, DATE, "REF", "Bank text", 8L, 4));
 	}
 
 	@Test
@@ -61,7 +61,8 @@ class TransactionMapperTest {
 		assertThat(transaction.getBankReference()).isEqualTo("REF");
 		assertThat(transaction.getBankDescription()).isEqualTo("Bank text");
 		// Set by the service.
-		assertThat(transaction).extracting("id", "account", "category", "exchangeRate", "idempotencyKey")
+		assertThat(transaction).extracting("id", "account", "category", "exchangeRate", "idempotencyKey",
+				"transferTransactionId")
 				.containsOnlyNulls();
 	}
 
@@ -87,6 +88,7 @@ class TransactionMapperTest {
 		assertThat(transaction.getAccount()).isSameAs(account);
 		assertThat(transaction.getCategory()).isSameAs(category);
 		assertThat(transaction.getIdempotencyKey()).isEqualTo(key);
+		assertThat(transaction.getTransferTransactionId()).isEqualTo(8L);
 	}
 
 	private static Transaction stored(Currency currency) {
@@ -110,6 +112,7 @@ class TransactionMapperTest {
 		transaction.setBankDate(DATE);
 		transaction.setBankReference("REF");
 		transaction.setBankDescription("Bank text");
+		transaction.setTransferTransactionId(8L);
 		transaction.setVersion(4);
 		return transaction;
 	}
