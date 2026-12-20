@@ -22,6 +22,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
@@ -107,6 +109,23 @@ class GlobalExceptionHandlerTest {
 		assertThat(problem.getProperties())
 				.containsEntry("code", "request.invalidSort")
 				.containsEntry("args", Map.of("property", "balance"));
+	}
+
+	@Test
+	void missingOrInvalidTokenReturns401WithoutTheReason() {
+		ProblemDetail problem = handler.handleUnauthenticated(new BadCredentialsException("the reason"));
+
+		assertThat(problem.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+		assertThat(problem.getDetail()).isEqualTo("A valid access token is required.");
+		assertThat(problem.getProperties()).containsEntry("code", "auth.unauthenticated");
+	}
+
+	@Test
+	void missingRoleReturns403() {
+		ProblemDetail problem = handler.handleForbidden(new AccessDeniedException("Access Denied"));
+
+		assertThat(problem.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
+		assertThat(problem.getProperties()).containsEntry("code", "auth.forbidden");
 	}
 
 	@Test

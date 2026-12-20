@@ -12,22 +12,30 @@ as backend features are built.
   backend runs locally (`bootRun`): production doesn't publish them.
 - CORS allows: `http://localhost:5173` (Vite dev server), `capacitor://localhost`,
   `https://localhost`, `http://localhost`.
-- **No authentication yet.** The backend uses one hardcoded user. Login will come from
-  **gatekeeper**, a separate identity service (`http://localhost:8081` locally) shared by
-  several apps. Plan for it:
+- **Login:** every endpoint needs `Authorization: Bearer <access token>`, with a token from
+  **gatekeeper**, a separate identity service (`http://localhost:8081` locally) shared by several
+  apps. Its `INTEGRATION.md` is the full guide (*Login flow*, *React setup* with
+  `oidc-client-ts`, *OAuth2 errors in apps*). For mybudget:
   - The app never shows its own login form: it sends the user to gatekeeper's login page
-    (OAuth2 authorization code + PKCE). Capacitor apps open it in the system browser and catch
-    the redirect back. The user signs up there too.
+    (authorization code + PKCE). The user signs up there too.
+  - Client id `mybudget-web`, scopes `openid profile email`; locally the redirect URI is
+    `http://localhost:5173/callback` and the post-logout one `http://localhost:5173/`, exactly.
+    The mobile app (Capacitor) will have its own client; gatekeeper doesn't support it yet.
+  - Send the **access token**, never the ID token. The user's name and email come from the ID
+    token: mybudget doesn't have them.
   - A new user has no access to mybudget until an admin grants it; gatekeeper shows a
     "waiting for access" page meanwhile.
-  - With the tokens, every API call sends `Authorization: Bearer <access token>`. Access
-    tokens are short-lived (minutes) and are renewed with the refresh token.
+  - `401 auth.unauthenticated`: the token is missing, invalid or expired (they last 10 minutes).
+    Refresh it once and retry; if that fails, start the login again.
+  - `403 auth.forbidden`: a valid token without the `USER` role. Show "no access"; don't send
+    the user to log in again, it would loop.
   - After the first login with access, if `GET /configuration` has no `baseCurrency`, ask
     for it before anything else (see [Configuration](#configuration)).
 - JSON field names are camelCase (e.g. `exchangeRate`, `createdAt`).
 - **Errors** follow RFC 9457 Problem Details (`application/problem+json`) with a `code` to
   translate: see [Error codes and translation](#error-codes-and-translation). Statuses:
   - `400` — invalid request (invalid body with field `errors`, unknown `sort`, malformed JSON).
+  - `401` — no valid access token. `403` — the user doesn't have the needed role (see *Login*).
   - `404` — not found (also when the resource belongs to another user).
   - `409` — conflict: someone else changed the data (see *Updates*), or the request
     conflicts with existing data. Reload and let the user retry.
@@ -82,6 +90,8 @@ and its limits, to show next to the field:
 | `request.validation` | 400 | — | Invalid body; see `errors` |
 | `request.invalidSort` | 400 | `property` | Unknown `sort` property |
 | `request.invalid` | 4xx | — | Any other invalid request (malformed JSON, unknown enum value, wrong parameter type, method not allowed, unknown path) |
+| `auth.unauthenticated` | 401 | — | The access token is missing, invalid, expired or for another app; refresh it or log in |
+| `auth.forbidden` | 403 | — | The user's token doesn't have the `USER` role in mybudget |
 | `account.notFound` | 404 | `id` | Account doesn't exist or belongs to another user |
 | `currency.unknown` | 422 | `currencyCode` | Unknown currency code |
 | `category.notFound` | 404 | `id` | Category doesn't exist or belongs to another user |
@@ -95,7 +105,7 @@ and its limits, to show next to the field:
 | `configuration.baseCurrencyMissing` | 422 | — | The user hasn't set the base currency yet (signup not finished); ask for it |
 | `conflict.version` | 409 | — | Changed by someone else; reload and retry |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
-| `server.error` | 500 | — | Unexpected error |
+| `server.error` | 500 | — | Unexpected error (also when the backend can't reach gatekeeper to check a token) |
 
 Not-found codes always follow `<resource>.notFound` with `args.id`.
 

@@ -1,36 +1,34 @@
 package com.shk.mybudget.config;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import org.mockito.Answers;
-import org.springframework.web.servlet.config.annotation.CorsRegistration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
 
 class CorsConfigTest {
 
+	private final CorsConfigurationSource source = new CorsConfig().corsConfigurationSource(new MybudgetProperties(null,
+			new MybudgetProperties.Cors(List.of("http://localhost:5173", "capacitor://localhost"))));
+
 	@Test
-	void registersApiMappingWithConfiguredOrigins() {
-		MybudgetProperties properties = mock(MybudgetProperties.class);
-		MybudgetProperties.Cors cors = mock(MybudgetProperties.Cors.class);
-		when(properties.cors()).thenReturn(cors);
-		when(cors.allowedOrigins()).thenReturn(List.of("http://localhost:5173", "capacitor://localhost"));
+	void apiAllowsTheConfiguredOrigins() {
+		CorsConfiguration cors = source.getCorsConfiguration(new MockHttpServletRequest("GET", "/api/v1/accounts"));
 
-		CorsRegistry registry = mock(CorsRegistry.class);
-		CorsRegistration registration = mock(CorsRegistration.class, Answers.RETURNS_SELF);
-		when(registry.addMapping("/api/**")).thenReturn(registration);
+		assertThat(cors).isNotNull();
+		assertThat(cors.getAllowedOrigins()).containsExactly("http://localhost:5173", "capacitor://localhost");
+		assertThat(cors.getAllowedMethods()).containsExactly("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
+		assertThat(cors.getAllowedHeaders()).containsExactly("*");
+		assertThat(cors.getExposedHeaders()).containsExactly("X-Request-Id");
+		assertThat(cors.getAllowCredentials()).isNull();
+		assertThat(cors.getMaxAge()).isEqualTo(3600);
+	}
 
-		new CorsConfig(properties).addCorsMappings(registry);
-
-		verify(registry).addMapping("/api/**");
-		verify(registration).allowedOrigins("http://localhost:5173", "capacitor://localhost");
-		verify(registration).allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
-		verify(registration).allowedHeaders("*");
-		verify(registration).exposedHeaders("X-Request-Id");
-		verify(registration).maxAge(3600);
+	@Test
+	void otherPathsHaveNoCors() {
+		assertThat(source.getCorsConfiguration(new MockHttpServletRequest("GET", "/v3/api-docs"))).isNull();
 	}
 }

@@ -54,7 +54,7 @@ The goal: users log in through gatekeeper and record their transactions and tran
       (and the "Deployment notes" rule), pinned project name and health check in
       `compose.yaml`, lazy relations loaded in batches, rule to never log tokens. Features
       organized in phases.
-- [ ] **Connect to gatekeeper:** gatekeeper is a separate identity service (own repo and
+- [x] **Connect to gatekeeper:** gatekeeper is a separate identity service (own repo and
       database, port 8081) shared by the owner's apps; its backend is ready. Follow its
       `INTEGRATION.md`. In mybudget: OAuth2 resource server validating gatekeeper's JWT
       (`issuer-uri`), `aud = mybudget` required, `CurrentUser` reads the user id from `sub`
@@ -66,6 +66,8 @@ The goal: users log in through gatekeeper and record their transactions and tran
       (`POST /configuration`).
       Users are soft deleted in gatekeeper; their mybudget data stays, so no cross-service
       delete is needed.
+      Decided: the whole API needs the role `USER`; CORS is applied before the token check so
+      the browser can read a 401; a `mybudget-postman` client for Postman.
 - [ ] **Transactions:** income/expense, statuses, filters and pagination, idempotency key.
       Initial balance of an account as an `INITIAL` transaction. When the account's currency
       is the base currency, the backend sets `exchangeRate` to 1 (the client doesn't send it).

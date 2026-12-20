@@ -54,7 +54,7 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   service (separate project). Each service's actuator (monitoring) port is its API port + 10:
   `8092` for mybudget, `8091` for gatekeeper. Management ports are never public.
 - **Settings:** production settings are environment variables (documented in the README's
-  settings table). Required settings (the database) have **no defaults** in
+  settings table). Required settings (the database, gatekeeper's issuer) have **no defaults** in
   `application.properties`, so a deployment that forgets one fails at startup; the local values
   live in `application-local.properties` (profile `local`, set by `bootRun`).
 - **Language:** everything in code is English (names, comments, SQL, messages).
@@ -137,17 +137,22 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   per user). Tables without `user_id` belong to the user through their parent: transactions
   (including the two linked transactions of a transfer) and recurring transactions through
   their account, budget categories through their budget.
-- **Security:** none for now. The API is called directly. The current user comes from a
-  single `CurrentUser` component that returns a hardcoded temporary UUID. When security is
-  added, only `CurrentUser` and the security configuration change. Do not expose the API
-  publicly in this state.
+- **Security:** mybudget is an OAuth2 resource server (`SecurityConfig`): every request needs
+  `Authorization: Bearer <gatekeeper access token>` with `aud = mybudget` and the `USER` role
+  (the `roles` claim, as `ROLE_*`). **Closed by default:** a new path needs the role unless it
+  is opened in `SecurityConfig` (only the actuator port, `/error` and the local Swagger are).
+  No sessions, no CSRF tokens. Missing or invalid token → 401 `auth.unauthenticated` (the
+  reason is never exposed), missing role → 403 `auth.forbidden`, gatekeeper unreachable → 500.
+  CORS is the `CorsConfigurationSource` bean in `CorsConfig`, applied before the token check so
+  a browser can read a 401 (never `WebMvcConfigurer.addCorsMappings`, which runs after it).
+  Services get the user id only from `CurrentUser.id()`.
 - **Identity (gatekeeper):** users, login and access live in **gatekeeper**, a separate
   identity service (own repo, own database, Spring Authorization Server, OAuth 2.1 / OIDC)
   shared by the owner's apps. Simple email + password login, no social login. Users sign up
   there with no access; an admin grants access per application (here `mybudget`) with role
-  names. Users are soft deleted there, so their `user_id` here stays valid. mybudget will be
-  an OAuth2 resource server: it validates gatekeeper's JWT (`issuer-uri`), requires
-  `aud = mybudget`, and `CurrentUser` reads the user id from `sub`. mybudget never stores
+  names (mybudget only uses `USER`). Users are soft deleted there, so their `user_id` here
+  stays valid. mybudget validates gatekeeper's JWT (`issuer-uri`) and `CurrentUser` reads the user id from `sub`.
+  gatekeeper's `INTEGRATION.md` is the guide. mybudget never stores
   passwords or user profiles, and never adds foreign keys to gatekeeper's data.
 - **Logging:** `RequestLoggingFilter` gives each request an id (`X-Request-Id`, the client's
   if valid, otherwise a UUID) in the MDC, the response header and every Problem Details
@@ -293,8 +298,9 @@ For a resource `Foo`:
 
 1. `./gradlew test` passes.
 2. Run the app against the Docker database (`./gradlew bootRun`): it must start
-   (`ddl-auto=validate` checks the mapping). Call every endpoint, including the error cases
-   (404, 409, 422, 400). Delete any test data afterwards. On Windows (Git Bash), curl sends
+   (`ddl-auto=validate` checks the mapping). Call every endpoint (with an access token, see
+   the README), including the error cases (401, 404, 409, 422, 400), and check that another
+   user can't reach the data. Delete any test data afterwards. On Windows (Git Bash), curl sends
    non-ASCII text (e.g. `Habitación`) in the Windows code page and the API answers
    `400 request.invalid`: send such bodies as UTF-8 from a file
    (`--data-binary @body.json`).

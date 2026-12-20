@@ -26,11 +26,28 @@ docker compose up -d   # PostgreSQL on 127.0.0.1:5432, created from sql/script.s
 | Monitoring (actuator) | http://localhost:8092/actuator/health, `/info`, `/prometheus` |
 
 The `local` profile (`application-local.properties`, set by `bootRun`) points to the Docker
-database, enables Swagger UI and health details, and logs request bodies and SQL with their
-values. Never use it outside a developer's machine.
+database and to gatekeeper on `http://localhost:8081`, enables Swagger UI and health details,
+and logs request bodies and SQL with their values. Never use it outside a developer's machine.
 
-**Postman:** import `postman/mybudget.postman_collection.json`; the same calls are in
-[postman/curl.md](postman/curl.md).
+### Login (gatekeeper)
+
+Every API call needs an access token from gatekeeper, so run it too (`docker compose up -d` in
+its project). Register mybudget there **once**, as its admin (in its admin UI, or with its
+Postman collection):
+
+1. Create the application: code `mybudget`, name `My Budget`.
+2. Register its clients, with scopes `openid`, `profile` and `email`:
+
+   | Client id | For | Redirect URI | Post-logout redirect URI |
+   |---|---|---|---|
+   | `mybudget-web` | the frontend | `http://localhost:5173/callback` | `http://localhost:5173/` |
+   | `mybudget-postman` | Postman | `https://oauth.pstmn.io/v1/callback` | — |
+
+3. Grant each user access to `mybudget` with the role `USER`.
+
+**Postman:** import `postman/mybudget.postman_collection.json`. In the collection's Authorization
+tab, "Get New Access Token" logs in on gatekeeper's page. Tokens last 10 minutes. The same token
+works in Swagger UI ("Authorize" button) and in [postman/curl.md](postman/curl.md).
 
 **Database changes:** the whole schema is `sql/script.sql`, edited in place, and Docker only
 runs it when the data volume is empty. Each PR that changes it lists a one-off SQL command
@@ -43,9 +60,8 @@ To start over instead: `docker compose down -v` (deletes all local data), then `
 Every step and setting a deployment needs. The deployment target (server, container, platform)
 is not chosen yet: these steps apply to any.
 
-**Don't expose the API publicly before the "Connect to gatekeeper" feature in
-[FEATURES.md](FEATURES.md) is done:** until then it has no login and every request acts as the
-same user.
+gatekeeper must be deployed first (see its README), with mybudget registered in it as in
+[Login](#login-gatekeeper) but with the production URLs.
 
 ### 1. Build and run
 
@@ -75,6 +91,7 @@ Settings are **environment variables** (Spring maps each property to one: upper 
 | Database URL | `DB_URL` | yes | `jdbc:postgresql://db:5432/mybudget` |
 | Database user | `DB_USERNAME` | yes | `mybudget` |
 | Database password | `DB_PASSWORD` | yes | (secret) |
+| gatekeeper's issuer URL, exactly as in its tokens (`iss`) | `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI` | yes | `https://gatekeeper.example.com` |
 | Frontend origins (CORS), comma separated | `MYBUDGET_CORS_ALLOWEDORIGINS` | for web apps (default: the local and Capacitor origins) | `https://budget.example.com,capacitor://localhost,https://localhost` |
 | Maximum levels of the category tree | `MYBUDGET_CATEGORY_MAXDEPTH` | no (4) | `4` |
 | JSON logs (ECS) | `LOGGING_STRUCTURED_FORMAT_CONSOLE` | recommended | `ecs` |
@@ -84,6 +101,8 @@ Settings are **environment variables** (Spring maps each property to one: upper 
 - The API listens on `8082` (HTTP), behind a reverse proxy that terminates **HTTPS**.
 - The **management port `8092` is never public** (health, metrics): only the monitoring system
   reaches it.
+- mybudget must reach gatekeeper at the issuer URL (it reads the token signing keys from it). If
+  it can't, requests with a token answer `500`.
 - The database is reachable only from mybudget.
 
 ### 5. Monitoring and backups
