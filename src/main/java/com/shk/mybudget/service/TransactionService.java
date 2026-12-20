@@ -41,6 +41,8 @@ import com.shk.mybudget.repository.TransactionRepository;
  * <li>an {@code INITIAL} transaction is the account's initial balance: one per account, without
  * a category, and its status never changes (nor does another one become {@code INITIAL});</li>
  * <li>a {@code RECONCILED} transaction can't be edited or deleted, only change its status;</li>
+ * <li>the two transactions of a transfer are edited and deleted together ({@link TransferService});
+ * here they only change status, each on its own;</li>
  * <li>a category is optional; a new one must be open;</li>
  * <li>the exchange rate is 1 when the account is in the base currency, otherwise required.</li>
  * </ul>
@@ -134,6 +136,7 @@ public class TransactionService {
 	public TransactionResponse update(Long id, TransactionUpdateRequest request) {
 		Transaction transaction = find(id);
 		checkVersion(transaction, request.version());
+		checkNotTransfer(transaction);
 		checkOpen(transaction.getAccount());
 		checkNotReconciled(transaction);
 		setCategory(transaction, request.categoryId());
@@ -163,6 +166,7 @@ public class TransactionService {
 	@Transactional
 	public void delete(Long id) {
 		Transaction transaction = find(id);
+		checkNotTransfer(transaction);
 		checkOpen(transaction.getAccount());
 		checkNotReconciled(transaction);
 		transactionRepository.delete(transaction);
@@ -180,14 +184,21 @@ public class TransactionService {
 				pageable.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
 	}
 
-	private static void checkOpen(Account account) {
+	private static void checkNotTransfer(Transaction transaction) {
+		if (transaction.getTransferTransactionId() != null) {
+			throw new BusinessRuleException("transaction.partOfTransfer",
+					"The transaction is part of a transfer: edit or delete the transfer", Map.of());
+		}
+	}
+
+	static void checkOpen(Account account) {
 		if (!account.isActive()) {
 			throw new BusinessRuleException("account.inactive", "The account is closed: " + account.getId(),
 					Map.of("accountId", account.getId()));
 		}
 	}
 
-	private static void checkNotReconciled(Transaction transaction) {
+	static void checkNotReconciled(Transaction transaction) {
 		if (transaction.getStatus() == TransactionStatus.RECONCILED) {
 			throw new BusinessRuleException("transaction.reconciled",
 					"A reconciled transaction can't be edited or deleted", Map.of());
@@ -195,7 +206,7 @@ public class TransactionService {
 	}
 
 	/** The client must send the version it loaded; otherwise someone changed it meanwhile. */
-	private static void checkVersion(Transaction transaction, long requestVersion) {
+	static void checkVersion(Transaction transaction, long requestVersion) {
 		if (transaction.getVersion() != requestVersion) {
 			throw new ObjectOptimisticLockingFailureException(Transaction.class, transaction.getId());
 		}
@@ -248,7 +259,7 @@ public class TransactionService {
 	}
 
 	/** A single transaction: amount and rate exactly as stored, since the client edits them. */
-	private TransactionResponse toResponse(Transaction transaction) {
+	public TransactionResponse toResponse(Transaction transaction) {
 		return transactionMapper.toResponse(transaction, transaction.getAmount(), transaction.getExchangeRate(),
 				baseAmount(transaction, configurationService.decimals()));
 	}

@@ -28,6 +28,8 @@
     { "key": "accountId", "value": "1" },
     { "key": "categoryId", "value": "1" },
     { "key": "transactionId", "value": "1" },
+    { "key": "toAccountId", "value": "2" },
+    { "key": "transferId", "value": "1" },
     { "key": "parentCategoryId", "value": "1" }
   ],
   "item": [
@@ -533,6 +535,113 @@
               ]
             },
             "description": "Permanent. 204. Not for RECONCILED transactions."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Transfers",
+      "item": [
+        {
+          "name": "Get transfer",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/transfers/{{transferId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transfers",
+                "{{transferId}}"
+              ]
+            },
+            "description": "transferId is the id of either of its two transactions."
+          }
+        },
+        {
+          "name": "Create transfer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "New per action; the same one on a retry"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAccountId\": {{accountId}},\n  \"toAccountId\": {{toAccountId}},\n  \"date\": \"2026-12-20\",\n  \"description\": \"Card payment\",\n  \"fromAmount\": \"100\",\n  \"toAmount\": \"100\",\n  \"status\": \"PENDING\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transfers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transfers"
+              ]
+            },
+            "description": "Each amount in its account's currency; equal when the currency is the same (422 transfer.amountsDiffer). Optional rate (toAmount / fromAmount): only checked, within 1 unit of the destination currency (422 transfer.rateMismatch). Add baseRate (source currency to base currency) when neither account is in the base currency (422 transfer.baseRateRequired)."
+          }
+        },
+        {
+          "name": "Update transfer amounts",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fromAmount\": \"200\",\n  \"toAmount\": \"200\",\n  \"fromVersion\": 1,\n  \"toVersion\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transfers/{{transferId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transfers",
+                "{{transferId}}"
+              ]
+            },
+            "description": "Only the amounts change, always both, with from.version and to.version of the loaded transfer. A RECONCILED side returns 422 transaction.reconciled."
+          }
+        },
+        {
+          "name": "Delete transfer",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/transfers/{{transferId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transfers",
+                "{{transferId}}"
+              ]
+            },
+            "description": "Deletes both transactions, permanently. 204."
           }
         }
       ]

@@ -50,7 +50,7 @@ class TransactionControllerTest {
 	private static final TransactionResponse RESPONSE = new TransactionResponse(7L, DATE,
 			new AccountSummaryResponse(1L, "Wallet", new CurrencyResponse("CRC", "Costa Rican colón", "₡")), "Lunch",
 			TransactionType.OUTFLOW, new BigDecimal("10.5000"), new BigDecimal("0.001950"), new BigDecimal("0.02"),
-			new CategorySummaryResponse(5L, "Food"), TransactionStatus.PENDING, null, null, null, 0);
+			new CategorySummaryResponse(5L, "Food"), TransactionStatus.PENDING, null, null, null, 8L, 0);
 
 	private TransactionService service;
 	private MockMvc mockMvc;
@@ -76,6 +76,7 @@ class TransactionControllerTest {
 				.andExpect(jsonPath("$.content[0].baseAmount").value("0.02"))
 				.andExpect(jsonPath("$.content[0].account.currency.code").value("CRC"))
 				.andExpect(jsonPath("$.content[0].category.name").value("Food"))
+				.andExpect(jsonPath("$.content[0].transferTransactionId").value(8))
 				.andExpect(jsonPath("$.page.totalElements").value(1));
 	}
 

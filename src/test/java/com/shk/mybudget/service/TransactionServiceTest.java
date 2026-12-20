@@ -289,6 +289,18 @@ class TransactionServiceTest {
 		assertRejected("account.inactive", () -> service.delete(1L));
 	}
 
+	@Test
+	void aTransferTransactionIsNotEditedOrDeletedOnItsOwnButChangesStatus() {
+		Transaction transaction = givenStored(transaction(TransactionStatus.PENDING));
+		transaction.setTransferTransactionId(2L);
+
+		assertRejected("transaction.partOfTransfer", () -> service.update(1L, updateRequest(null, 3L)));
+		assertRejected("transaction.partOfTransfer", () -> service.delete(1L));
+
+		service.changeStatus(1L, new TransactionStatusRequest(TransactionStatus.RECONCILED, 3L));
+		assertThat(transaction.getStatus()).isEqualTo(TransactionStatus.RECONCILED);
+	}
+
 	// --- status ---
 
 	@Test
@@ -404,6 +416,6 @@ class TransactionServiceTest {
 
 	private static TransactionResponse response(BigDecimal amount, BigDecimal exchangeRate, BigDecimal baseAmount) {
 		return new TransactionResponse(1L, DATE, null, "Lunch", TransactionType.OUTFLOW, amount, exchangeRate,
-				baseAmount, null, TransactionStatus.PENDING, null, null, null, 0);
+				baseAmount, null, TransactionStatus.PENDING, null, null, null, null, 0);
 	}
 }

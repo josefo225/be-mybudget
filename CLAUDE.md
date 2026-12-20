@@ -104,7 +104,16 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   ignored), otherwise required. Delete is permanent (approved exception to the soft delete).
   The list has a `description` filter instead of `name` (it also looks in the bank description
   and reference), `categoryId` includes its descendants, and `uncategorized=true` leaves out
-  `INITIAL` ones, which never have a category.
+  `INITIAL` ones and transfers, which never have a category.
+- **Transfers** (`TransferService`): two linked transactions (`OUTFLOW` and `INFLOW`, each with
+  the other's id in `transfer_transaction_id`), created, edited and deleted together through
+  `/transfers`; `PUT` and `DELETE /transactions/{id}` refuse them (`transaction.partOfTransfer`).
+  Each side changes status on its own. The client sends both amounts (equal in the same
+  currency). `rate` (`toAmount / fromAmount`) is optional and never stored: when sent,
+  `fromAmount × rate` must be within 1 unit of `toAmount`. Each side's `exchangeRate` comes from
+  the amounts; when neither account is in the base currency, the request needs `baseRate`
+  (source to base). Only the amounts can be edited, always both. No category, never `INITIAL`.
+  The idempotency key is stored in the source transaction.
 - **Categories:** hierarchical (parent/child) and with no income/expense kind: any category
   can be used for both `INFLOW` and `OUTFLOW` transactions. The tree is at most
   `mybudget.category.max-depth` levels deep (4; a root is level 1; a moved category takes its

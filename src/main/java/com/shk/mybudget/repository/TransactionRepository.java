@@ -43,7 +43,7 @@ public interface TransactionRepository
 	 *
 	 * @param categoryIds   any of these categories
 	 * @param uncategorized {@code true} = only those without a category, except {@code INITIAL}
-	 *                      ones (they never have one); {@code false} = any
+	 *                      ones and transfers (they never have one); {@code false} = any
 	 * @param dateFrom      first date, included
 	 * @param dateTo        last date, included
 	 * @param text          part of the description, the bank description or the bank reference,
@@ -62,6 +62,7 @@ public interface TransactionRepository
 		}
 		if (uncategorized) {
 			filters.add((root, query, cb) -> cb.and(cb.isNull(root.get("category")),
+					cb.isNull(root.get("transferTransactionId")),
 					cb.notEqual(root.get("status"), TransactionStatus.INITIAL)));
 		}
 		if (type != null) {

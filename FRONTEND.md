@@ -100,6 +100,14 @@ and its limits, to show next to the field:
 | `transaction.initialCategory` | 422 | — | An initial balance can't have a category |
 | `transaction.initialStatusFixed` | 422 | — | A transaction can't change to or from `INITIAL` |
 | `transaction.reconciled` | 422 | — | A reconciled transaction can't be edited or deleted; change its status first |
+| `transaction.partOfTransfer` | 422 | — | Edit or delete the transfer, not one of its transactions |
+| `transfer.notFound` | 404 | `id` | Transfer doesn't exist, belongs to another user, or the id is a normal transaction |
+| `transfer.sameAccount` | 422 | — | The two accounts must be different |
+| `transfer.initialStatus` | 422 | — | A transfer can't have the status `INITIAL` |
+| `transfer.amountsDiffer` | 422 | `currencyCode` | Both accounts have the same currency, so the amounts must be equal |
+| `transfer.rateMismatch` | 422 | — | The rate sent doesn't match the amounts |
+| `transfer.baseRateRequired` | 422 | `currencyCode` (the source's) | Neither account is in the base currency, so `baseRate` is needed |
+| `transfer.rateOutOfRange` | 422 | — | The amounts are too far apart to calculate an exchange rate |
 | `transaction.exchangeRateRequired` | 422 | `currencyCode` | The account isn't in the base currency, so the exchange rate is needed |
 | `currency.unknown` | 422 | `currencyCode` | Unknown currency code |
 | `category.notFound` | 404 | `id` | Category doesn't exist or belongs to another user |
@@ -264,15 +272,18 @@ Response (`TransactionResponse`):
   "description": "Lunch", "type": "OUTFLOW",
   "amount": "2500.5000", "exchangeRate": "0.001950", "baseAmount": "4.88",
   "category": { "id": 5, "name": "Food" }, "status": "PENDING",
-  "bankDate": null, "bankReference": null, "bankDescription": null, "version": 0 }
+  "bankDate": null, "bankReference": null, "bankDescription": null,
+  "transferTransactionId": null, "version": 0 }
 ```
 
 `baseAmount` is `amount × exchangeRate` in the user's base currency, always rounded to
 `amountDecimals`. `category` is `null` when not categorized.
+`transferTransactionId` is the other transaction of a transfer, or `null` for a normal one: when
+it has a value, edit and delete through [Transfers](#transfers).
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| `GET` | `/transactions` | — | Paged, newest date first. Optional filters, all combined: `accountId`, `categoryId` (with its subcategories), `uncategorized=true` (only those that still need a category; initial balances are left out, since they never have one), `type`, `status`, `dateFrom` and `dateTo` (`YYYY-MM-DD`, both included), `description` (part of the description, the bank description or the bank reference, like the name search). Amounts and rates are rounded. |
+| `GET` | `/transactions` | — | Paged, newest date first. Optional filters, all combined: `accountId`, `categoryId` (with its subcategories), `uncategorized=true` (only those that still need a category; initial balances and transfers are left out, since they never have one), `type`, `status`, `dateFrom` and `dateTo` (`YYYY-MM-DD`, both included), `description` (part of the description, the bank description or the bank reference, like the name search). Amounts and rates are rounded. |
 | `GET` | `/transactions/{id}` | — | Exact `amount` and `exchangeRate`: use it for the edit form. |
 | `POST` | `/transactions` | `{ accountId, date, description, type, amount, exchangeRate?, categoryId?, status, bankDate?, bankReference?, bankDescription? }` | `201`. Needs the `Idempotency-Key` header. |
 | `PUT` | `/transactions/{id}` | `{ date, description, type, amount, exchangeRate?, categoryId?, bankDate?, bankReference?, bankDescription?, version }` | Send all fields: a missing optional field is cleared. The account can't change (delete and create again); the status has its own endpoint. |
@@ -289,6 +300,34 @@ Response (`TransactionResponse`):
   are saved as `null`).
 - `422` codes: `configuration.baseCurrencyMissing`, `account.unknown`, `account.inactive`,
   `category.unknown`, `category.inactive` and the `transaction.*` codes.
+
+### Transfers
+
+Response (`TransferResponse`): `{ from, to, rate }`. `from` (the `OUTFLOW`) and `to` (the
+`INFLOW`) are `TransactionResponse`s with exact amounts; `rate` is `to.amount / from.amount`,
+rounded to `rateDecimals`. `{id}` is the id of **either** transaction. There is no list: both
+sides appear in `GET /transactions`.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/transfers/{id}` | — | Use it for the edit form. |
+| `POST` | `/transfers` | `{ fromAccountId, toAccountId, date, description, fromAmount, toAmount, rate?, baseRate?, status }` | `201`. Needs the `Idempotency-Key` header. |
+| `PUT` | `/transfers/{id}` | `{ fromAmount, toAmount, rate?, baseRate?, fromVersion, toVersion }` | Only the amounts change, and **both** are always required. `fromVersion` and `toVersion` are `from.version` and `to.version`. |
+| `DELETE` | `/transfers/{id}` | — | `204`. Deletes both transactions, **permanently**: ask the user to confirm. |
+
+- **Amounts:** each in its account's currency. With the same currency show one field and send it
+  in both.
+- **`rate`** (up to 12 decimals) is optional and only a check: `fromAmount × rate` must be within 1
+  unit of the destination currency of `toAmount` (`422 transfer.rateMismatch`). Don't send back the
+  `rate` of a response: it is rounded. Leave it out unless the user typed it.
+- **`baseRate`:** from the source currency to the base currency. Ask for it only when **neither**
+  account is in the base currency (also when both have the same currency); otherwise it is ignored.
+  When editing, the current value is `from.exchangeRate`.
+- To change the date, description or accounts, delete the transfer and create it again.
+- **Status:** each side on its own, with `PATCH /transactions/{id}/status`. If either side is
+  `RECONCILED`, or either account is closed, the transfer can't be edited or deleted.
+- `422` codes: `configuration.baseCurrencyMissing`, `account.unknown`, `account.inactive`,
+  `transaction.reconciled` and the `transfer.*` codes.
 
 ### Categories
 

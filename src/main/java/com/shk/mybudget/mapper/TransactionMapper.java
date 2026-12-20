@@ -28,6 +28,7 @@ public interface TransactionMapper {
 	@Mapping(target = "category", ignore = true)
 	@Mapping(target = "exchangeRate", ignore = true)
 	@Mapping(target = "idempotencyKey", ignore = true)
+	@Mapping(target = "transferTransactionId", ignore = true)
 	@Mapping(target = "version", ignore = true)
 	Transaction toEntity(TransactionCreateRequest request);
 
@@ -38,6 +39,7 @@ public interface TransactionMapper {
 	@Mapping(target = "exchangeRate", ignore = true)
 	@Mapping(target = "status", ignore = true)
 	@Mapping(target = "idempotencyKey", ignore = true)
+	@Mapping(target = "transferTransactionId", ignore = true)
 	@Mapping(target = "version", ignore = true)
 	void update(TransactionUpdateRequest request, @MappingTarget Transaction transaction);
 }

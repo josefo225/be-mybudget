@@ -74,6 +74,9 @@ public class Transaction {
 	@Column(columnDefinition = "transaction_status")
 	private TransactionStatus status;
 
+	/** In a transfer, the other transaction (each points to the other); otherwise {@code null}. */
+	private Long transferTransactionId;
+
 	/** Sent by the client when creating, so a retry finds this transaction. */
 	@Column(updatable = false)
 	private UUID idempotencyKey;
@@ -185,6 +188,14 @@ public class Transaction {
 
 	public void setStatus(TransactionStatus status) {
 		this.status = status;
+	}
+
+	public Long getTransferTransactionId() {
+		return transferTransactionId;
+	}
+
+	public void setTransferTransactionId(Long transferTransactionId) {
+		this.transferTransactionId = transferTransactionId;
 	}
 
 	public UUID getIdempotencyKey() {
