@@ -598,7 +598,7 @@
                 "transfers"
               ]
             },
-            "description": "Each amount in its account's currency; equal when the currency is the same (422 transfer.amountsDiffer). Optional rate (toAmount / fromAmount): only checked, within 1 unit of the destination currency (422 transfer.rateMismatch). Add baseRate (source currency to base currency) when neither account is in the base currency (422 transfer.baseRateRequired)."
+            "description": "Each amount in its account's currency; equal when the currency is the same (422 transfer.amountsDiffer). Optional rate (toAmount / fromAmount): only checked, within 1 unit of the destination currency (422 transfer.rateMismatch)."
           }
         },
         {

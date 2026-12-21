@@ -76,7 +76,7 @@ class TransferControllerTest {
 	@Test
 	void createReturns201() throws Exception {
 		when(service.create(KEY, new TransferCreateRequest(1L, 2L, DATE, "Savings", new BigDecimal("100"),
-				new BigDecimal("51230"), new BigDecimal("512.3"), null, TransactionStatus.PENDING)))
+				new BigDecimal("51230"), new BigDecimal("512.3"), TransactionStatus.PENDING)))
 				.thenReturn(RESPONSE);
 
 		mockMvc.perform(post(PATH).header("Idempotency-Key", KEY).contentType(MediaType.APPLICATION_JSON).content(BODY))
@@ -96,13 +96,12 @@ class TransferControllerTest {
 		mockMvc.perform(post(PATH).header("Idempotency-Key", KEY).contentType(MediaType.APPLICATION_JSON).content("{}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors.length()").value(7))
-				.andExpect(jsonPath("$.errors.rate").doesNotExist())
-				.andExpect(jsonPath("$.errors.baseRate").doesNotExist());
+				.andExpect(jsonPath("$.errors.rate").doesNotExist());
 	}
 
 	@Test
 	void updateNeedsBothAmountsAndVersions() throws Exception {
-		when(service.update(10L, new TransferUpdateRequest(new BigDecimal("100"), new BigDecimal("51230"), null, null,
+		when(service.update(10L, new TransferUpdateRequest(new BigDecimal("100"), new BigDecimal("51230"), null,
 				0L, 1L))).thenReturn(RESPONSE);
 
 		mockMvc.perform(put(PATH + "/10").contentType(MediaType.APPLICATION_JSON)

@@ -79,7 +79,7 @@ The goal: users log in through gatekeeper and record their transactions and tran
 - [x] **Local Docker image:** a `Dockerfile` and a `mybudget` service in `compose.yaml` (as
       in gatekeeper), so the frontend can be developed with only Docker, without a JDK or
       `bootRun`. `FRONTEND.md` reviewed before starting the frontend.
-- [~] **Hide initial transactions:** the transaction list leaves out `INITIAL` transactions
+- [x] **Hide initial transactions:** the transaction list leaves out `INITIAL` transactions
       (initial balances) unless the client asks for them with `includeInitial=true` together
       with `accountId` (the account detail); without `accountId` the flag is ignored.
       `GET /transactions/{id}` and balances are unchanged.
@@ -88,6 +88,11 @@ The goal: users log in through gatekeeper and record their transactions and tran
 
 The goal: plan and analyze money on top of the recorded transactions.
 
+- [~] **Transfers without a base rate:** a transfer never asks for a rate to the base currency
+      (`baseRate` removed from the requests). When one account is in the base currency, the
+      sides' `exchangeRate` still comes from the amounts; when neither is, both sides store `0`
+      ("no rate"). Transfers don't count as money in or out, and a per-account report shows
+      amounts in the account's own currency, so the base amount isn't needed.
 - [ ] **Budgets:** a user can have several budgets, each with a unique name, a period
       (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
       chooses a start date (not stored); the backend sums the transactions in that period by
@@ -115,6 +120,7 @@ Testing, monitoring and tooling.
 
 - [ ] **Change base currency:** allow a user to change their base currency (forbidden until
   then: `configuration.alreadySet`) and recalculate the stored exchange rates of all their
-  transactions. To decide: the rate source (e.g. one conversion rate given by the user at
+  transactions. A transfer side with `exchangeRate` 0 has no rate (neither account was in the
+  base currency): after the change, a side in the new base currency gets 1. To decide: the rate source (e.g. one conversion rate given by the user at
   the change, or historical rates).
 

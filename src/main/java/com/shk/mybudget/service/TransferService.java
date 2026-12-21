@@ -41,6 +41,8 @@ public class TransferService {
 	private static final BigDecimal RATE_TOLERANCE = BigDecimal.ONE;
 	/** The exchange rate column is NUMERIC(19,6): 13 digits before the decimal point. */
 	private static final BigDecimal RATE_LIMIT = BigDecimal.TEN.pow(13);
+	/** The exchange rate of both sides when neither account is in the base currency. */
+	private static final BigDecimal NO_RATE = BigDecimal.ZERO.setScale(Decimals.MAX_RATE);
 
 	private static final Logger log = LoggerFactory.getLogger(TransferService.class);
 
@@ -95,7 +97,7 @@ public class TransferService {
 		from.setIdempotencyKey(idempotencyKey);
 		Transaction to = transaction(toAccount, TransactionType.INFLOW, request);
 		Transfer transfer = new Transfer(from, to);
-		setAmounts(transfer, request.fromAmount(), request.toAmount(), request.rate(), request.baseRate());
+		setAmounts(transfer, request.fromAmount(), request.toAmount(), request.rate());
 		transactionRepository.save(from);
 		to.setTransferTransactionId(from.getId());
 		transactionRepository.save(to);
@@ -113,7 +115,7 @@ public class TransferService {
 		TransactionService.checkVersion(transfer.from(), request.fromVersion());
 		TransactionService.checkVersion(transfer.to(), request.toVersion());
 		checkEditable(transfer);
-		setAmounts(transfer, request.fromAmount(), request.toAmount(), request.rate(), request.baseRate());
+		setAmounts(transfer, request.fromAmount(), request.toAmount(), request.rate());
 		transactionRepository.saveAndFlush(transfer.from());
 		transactionRepository.saveAndFlush(transfer.to());
 		log.info("Transfer updated: fromId={}, toId={}", transfer.from().getId(), transfer.to().getId());
@@ -165,8 +167,7 @@ public class TransferService {
 		TransactionService.checkNotReconciled(transfer.to());
 	}
 
-	private void setAmounts(Transfer transfer, BigDecimal fromAmount, BigDecimal toAmount, BigDecimal rate,
-			BigDecimal baseRate) {
+	private void setAmounts(Transfer transfer, BigDecimal fromAmount, BigDecimal toAmount, BigDecimal rate) {
 		String fromCurrency = transfer.from().getAccount().getCurrency().getCode();
 		String toCurrency = transfer.to().getAccount().getCurrency().getCode();
 		if (fromCurrency.equals(toCurrency) && fromAmount.compareTo(toAmount) != 0) {
@@ -180,24 +181,24 @@ public class TransferService {
 
 		String baseCurrency = configurationService.baseCurrency().getCode();
 		BigDecimal fromRate;
+		BigDecimal toRate;
 		if (fromCurrency.equals(baseCurrency)) {
-			fromRate = BigDecimal.ONE;
+			fromRate = BigDecimal.ONE.setScale(Decimals.MAX_RATE);
+			toRate = storable(fromAmount.divide(toAmount, MathContext.DECIMAL128));
 		} else if (toCurrency.equals(baseCurrency)) {
-			fromRate = toAmount.divide(fromAmount, MathContext.DECIMAL128);
-		} else if (baseRate != null) {
-			fromRate = baseRate;
+			fromRate = storable(toAmount.divide(fromAmount, MathContext.DECIMAL128));
+			toRate = BigDecimal.ONE.setScale(Decimals.MAX_RATE);
 		} else {
-			throw new BusinessRuleException("transfer.baseRateRequired",
-					"The rate to the base currency is required: neither account is in " + baseCurrency,
-					Map.of("currencyCode", fromCurrency));
+			// Neither amount gives a rate to the base currency, and the client isn't asked for one:
+			// a transfer doesn't count as money in or out. 0 means "no rate".
+			fromRate = NO_RATE;
+			toRate = NO_RATE;
 		}
-		BigDecimal toRate = toCurrency.equals(baseCurrency) ? BigDecimal.ONE
-				: fromAmount.multiply(fromRate).divide(toAmount, MathContext.DECIMAL128);
 
 		transfer.from().setAmount(fromAmount.setScale(Decimals.MAX_AMOUNT));
-		transfer.from().setExchangeRate(storable(fromRate));
+		transfer.from().setExchangeRate(fromRate);
 		transfer.to().setAmount(toAmount.setScale(Decimals.MAX_AMOUNT));
-		transfer.to().setExchangeRate(storable(toRate));
+		transfer.to().setExchangeRate(toRate);
 	}
 
 	/** A calculated rate with the column's scale; amounts too far apart give one that doesn't fit. */

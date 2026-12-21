@@ -109,7 +109,7 @@ class TransferServiceTest {
 	void createSavesTwoLinkedTransactions() {
 		givenAccounts("USD", "CRC");
 
-		TransferResponse response = service.create(KEY, createRequest("100", "51230", null, null));
+		TransferResponse response = service.create(KEY, createRequest("100", "51230", null));
 
 		captureSaved();
 		assertThat(from.getType()).isEqualTo(TransactionType.OUTFLOW);
@@ -133,21 +133,15 @@ class TransferServiceTest {
 
 	@Test
 	void theRatesToTheBaseCurrencyComeFromTheAmounts() {
-		// baseRate is ignored when one of the accounts is in the base currency.
-		assertBaseRates("USD", "CRC", createRequest("100", "51230", null, "9"), "1.000000", "0.001952");
-		assertBaseRates("CRC", "USD", createRequest("51230", "100", null, "9"), "0.001952", "1.000000");
-		assertBaseRates("USD", "USD", createRequest("100", "100.00", null, null), "1.000000", "1.000000");
-		// 51230 CRC * 0.002 = 102.46 USD = 2000 MXN * 0.05123
-		assertBaseRates("CRC", "MXN", createRequest("51230", "2000", null, "0.002"), "0.002000", "0.051230");
-		assertBaseRates("CRC", "CRC", createRequest("500", "500", null, "0.002"), "0.002000", "0.002000");
+		assertBaseRates("USD", "CRC", createRequest("100", "51230", null), "1.000000", "0.001952");
+		assertBaseRates("CRC", "USD", createRequest("51230", "100", null), "0.001952", "1.000000");
+		assertBaseRates("USD", "USD", createRequest("100", "100.00", null), "1.000000", "1.000000");
 	}
 
 	@Test
-	void withoutAnAccountInTheBaseCurrencyTheBaseRateIsRequired() {
-		givenAccounts("CRC", "MXN");
-
-		assertRejected("transfer.baseRateRequired",
-				() -> service.create(KEY, createRequest("51230", "2000", null, null)));
+	void withoutAnAccountInTheBaseCurrencyBothRatesAreZero() {
+		assertBaseRates("CRC", "MXN", createRequest("51230", "2000", null), "0.000000", "0.000000");
+		assertBaseRates("CRC", "CRC", createRequest("500", "500", null), "0.000000", "0.000000");
 	}
 
 	@Test
@@ -156,18 +150,18 @@ class TransferServiceTest {
 
 		// 100 * 512.30 = 51230
 		assertRejected("transfer.rateMismatch",
-				() -> service.create(KEY, createRequest("100", "51231.0001", "512.30", null)));
+				() -> service.create(KEY, createRequest("100", "51231.0001", "512.30")));
 		assertRejected("transfer.rateMismatch",
-				() -> service.create(KEY, createRequest("100", "51228.9999", "512.30", null)));
-		service.create(KEY, createRequest("100", "51231", "512.30", null));
-		service.create(KEY, createRequest("100", "51229", "512.30", null));
+				() -> service.create(KEY, createRequest("100", "51228.9999", "512.30")));
+		service.create(KEY, createRequest("100", "51231", "512.30"));
+		service.create(KEY, createRequest("100", "51229", "512.30"));
 	}
 
 	@Test
 	void inTheSameCurrencyTheAmountsMustBeEqual() {
 		givenAccounts("USD", "USD");
 
-		assertRejected("transfer.amountsDiffer", () -> service.create(KEY, createRequest("100", "99.99", null, null)));
+		assertRejected("transfer.amountsDiffer", () -> service.create(KEY, createRequest("100", "99.99", null)));
 	}
 
 	@Test
@@ -175,9 +169,9 @@ class TransferServiceTest {
 		givenAccounts("USD", "CRC");
 
 		assertRejected("transfer.rateOutOfRange",
-				() -> service.create(KEY, createRequest("0.0001", "999999999", null, null)));
+				() -> service.create(KEY, createRequest("0.0001", "999999999", null)));
 		assertRejected("transfer.rateOutOfRange",
-				() -> service.create(KEY, createRequest("999999999999999", "0.0001", null, null)));
+				() -> service.create(KEY, createRequest("999999999999999", "0.0001", null)));
 	}
 
 	@Test
@@ -188,7 +182,7 @@ class TransferServiceTest {
 		when(accountRepository.findByIdAndUserId(2L, USER_ID)).thenReturn(Optional.of(to.getAccount()));
 		when(transactionRepository.findByAccountIdAndIdempotencyKey(1L, KEY)).thenReturn(Optional.of(from));
 
-		assertThat(service.create(KEY, createRequest("1", "2", null, null)).to().amount())
+		assertThat(service.create(KEY, createRequest("1", "2", null)).to().amount())
 				.isEqualTo(new BigDecimal("51230.0000"));
 		verify(transactionRepository, never()).save(any());
 	}
@@ -196,14 +190,14 @@ class TransferServiceTest {
 	@Test
 	void createRejectsTheSameAccountUnknownAccountsAndInitialStatus() {
 		assertRejected("transfer.sameAccount", () -> service.create(KEY, new TransferCreateRequest(1L, 1L, DATE,
-				"Savings", BigDecimal.ONE, BigDecimal.ONE, null, null, TransactionStatus.PENDING)));
+				"Savings", BigDecimal.ONE, BigDecimal.ONE, null, TransactionStatus.PENDING)));
 
 		givenAccounts("USD", "USD");
 		assertRejected("transfer.initialStatus", () -> service.create(KEY, new TransferCreateRequest(1L, 2L, DATE,
-				"Savings", BigDecimal.ONE, BigDecimal.ONE, null, null, TransactionStatus.INITIAL)));
+				"Savings", BigDecimal.ONE, BigDecimal.ONE, null, TransactionStatus.INITIAL)));
 
 		when(accountRepository.findByIdAndUserId(2L, USER_ID)).thenReturn(Optional.empty());
-		assertRejected("account.unknown", () -> service.create(KEY, createRequest("1", "1", null, null)));
+		assertRejected("account.unknown", () -> service.create(KEY, createRequest("1", "1", null)));
 	}
 
 	@Test
@@ -211,10 +205,10 @@ class TransferServiceTest {
 		Account[] accounts = givenAccounts("USD", "USD");
 
 		accounts[1].setActive(false);
-		assertRejected("account.inactive", () -> service.create(KEY, createRequest("1", "1", null, null)));
+		assertRejected("account.inactive", () -> service.create(KEY, createRequest("1", "1", null)));
 		accounts[1].setActive(true);
 		accounts[0].setActive(false);
-		assertRejected("account.inactive", () -> service.create(KEY, createRequest("1", "1", null, null)));
+		assertRejected("account.inactive", () -> service.create(KEY, createRequest("1", "1", null)));
 	}
 
 	// --- update ---
@@ -333,17 +327,15 @@ class TransferServiceTest {
 		return transaction;
 	}
 
-	private static TransferCreateRequest createRequest(String fromAmount, String toAmount, String rate,
-			String baseRate) {
+	private static TransferCreateRequest createRequest(String fromAmount, String toAmount, String rate) {
 		return new TransferCreateRequest(1L, 2L, DATE, "Savings", new BigDecimal(fromAmount), new BigDecimal(toAmount),
-				rate == null ? null : new BigDecimal(rate), baseRate == null ? null : new BigDecimal(baseRate),
-				TransactionStatus.PENDING);
+				rate == null ? null : new BigDecimal(rate), TransactionStatus.PENDING);
 	}
 
 	private static TransferUpdateRequest updateRequest(String fromAmount, String toAmount, String rate,
 			Long fromVersion, Long toVersion) {
 		return new TransferUpdateRequest(new BigDecimal(fromAmount), new BigDecimal(toAmount),
-				rate == null ? null : new BigDecimal(rate), null, fromVersion, toVersion);
+				rate == null ? null : new BigDecimal(rate), fromVersion, toVersion);
 	}
 
 	private static Account account(Long id, String currencyCode) {
