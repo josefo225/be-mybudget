@@ -88,7 +88,7 @@ The goal: users log in through gatekeeper and record their transactions and tran
 
 The goal: plan and analyze money on top of the recorded transactions.
 
-- [~] **Transfers without a base rate:** a transfer never asks for a rate to the base currency
+- [x] **Transfers without a base rate:** a transfer never asks for a rate to the base currency
       (`baseRate` removed from the requests). When one account is in the base currency, the
       sides' `exchangeRate` still comes from the amounts; when neither is, both sides store `0`
       ("no rate"). Transfers don't count as money in or out, and a per-account report shows
