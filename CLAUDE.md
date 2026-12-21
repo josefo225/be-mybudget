@@ -104,7 +104,9 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   ignored), otherwise required. Delete is permanent (approved exception to the soft delete).
   The list has a `description` filter instead of `name` (it also looks in the bank description
   and reference), `categoryId` includes its descendants, and `uncategorized=true` leaves out
-  `INITIAL` ones and transfers, which never have a category.
+  `INITIAL` ones and transfers, which never have a category. The list leaves out `INITIAL`
+  transactions unless `includeInitial=true` together with `accountId` (the account detail);
+  without `accountId` the flag is ignored.
 - **Transfers** (`TransferService`): two linked transactions (`OUTFLOW` and `INFLOW`, each with
   the other's id in `transfer_transaction_id`), created, edited and deleted together through
   `/transfers`; `PUT` and `DELETE /transactions/{id}` refuse them (`transaction.partOfTransfer`).

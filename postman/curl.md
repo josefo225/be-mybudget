@@ -102,6 +102,10 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/cat
 # description also looks in the bank description and reference
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/transactions?accountId=1&categoryId=1&type=OUTFLOW&status=PENDING&dateFrom=2026-12-01&dateTo=2026-12-31&description=lunch&page=0&size=20&sort=date,desc"
 
+# The initial balance is left out unless asked for, only in the account detail
+# (includeInitial is ignored without accountId)
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/transactions?accountId=1&includeInitial=true"
+
 # Only those that still need a category
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/transactions?uncategorized=true"
 

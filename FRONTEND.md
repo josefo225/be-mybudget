@@ -327,7 +327,7 @@ it has a value, edit and delete through [Transfers](#transfers).
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| `GET` | `/transactions` | — | Paged, newest date first. Optional filters, all combined: `accountId`, `categoryId` (with its subcategories), `uncategorized=true` (only those that still need a category; initial balances and transfers are left out, since they never have one), `type`, `status`, `dateFrom` and `dateTo` (`YYYY-MM-DD`, both included), `description` (part of the description, the bank description or the bank reference, like the name search). Amounts and rates are rounded. |
+| `GET` | `/transactions` | — | Paged, newest date first. Optional filters, all combined: `accountId`, `categoryId` (with its subcategories), `uncategorized=true` (only those that still need a category; initial balances and transfers are left out, since they never have one), `includeInitial=true` (also the `INITIAL` transactions, which are left out by default; only together with `accountId`, ignored without it), `type`, `status`, `dateFrom` and `dateTo` (`YYYY-MM-DD`, both included), `description` (part of the description, the bank description or the bank reference, like the name search). Amounts and rates are rounded. |
 | `GET` | `/transactions/{id}` | — | Exact `amount` and `exchangeRate`: use it for the edit form. |
 | `POST` | `/transactions` | `{ accountId, date, description, type, amount, exchangeRate?, categoryId?, status, bankDate?, bankReference?, bankDescription? }` | `201`. Needs the `Idempotency-Key` header. |
 | `PUT` | `/transactions/{id}` | `{ date, description, type, amount, exchangeRate?, categoryId?, bankDate?, bankReference?, bankDescription?, version }` | Send all fields: a missing optional field is cleared. The account can't change (delete and create again); the status has its own endpoint. |
@@ -337,7 +337,9 @@ it has a value, edit and delete through [Transfers](#transfers).
 - **Exchange rate:** show the field, as required, only when the account's currency isn't the base
   currency. Otherwise don't send it: the backend uses 1 and ignores any value.
 - **Initial balance:** a `POST` with status `INITIAL` and no category. Money in the account is an
-  `INFLOW`; a card's debt is an `OUTFLOW`.
+  `INFLOW`; a card's debt is an `OUTFLOW`. The list hides it by default: only the account
+  detail shows it, with `accountId` and `includeInitial=true` (without `accountId` the flag is
+  ignored). It still counts in the balance, and `GET /transactions/{id}` returns it.
 - **Category:** offer only open ones. A transaction keeps a category that was closed later, so
   show it in the edit form even if it isn't in the picker.
 - `description` max 255 characters, `bankReference` 120, `bankDescription` 255 (blank bank fields

@@ -77,21 +77,24 @@ public class TransactionService {
 	 * The transactions matching every given filter ({@code null} = any), with their numbers
 	 * rounded to the user's decimals.
 	 *
-	 * @param categoryId    the category or any of its descendants
-	 * @param uncategorized {@code true} = only those that still need a category
-	 * @param dateFrom      first date, included
-	 * @param dateTo        last date, included
-	 * @param description   part of the description, the bank description or the bank reference,
-	 *                      ignoring case and accents; blank = any
+	 * @param categoryId     the category or any of its descendants
+	 * @param uncategorized  {@code true} = only those that still need a category
+	 * @param includeInitial {@code true} = also the {@code INITIAL} ones (initial balances), which
+	 *                       are left out unless asked for; only with an {@code accountId} (the
+	 *                       account detail), ignored without one
+	 * @param dateFrom       first date, included
+	 * @param dateTo         last date, included
+	 * @param description    part of the description, the bank description or the bank reference,
+	 *                       ignoring case and accents; blank = any
 	 */
 	public Page<TransactionResponse> list(Long accountId, Long categoryId, boolean uncategorized,
-			TransactionType type, TransactionStatus status, LocalDate dateFrom, LocalDate dateTo, String description,
-			Pageable pageable) {
+			boolean includeInitial, TransactionType type, TransactionStatus status, LocalDate dateFrom,
+			LocalDate dateTo, String description, Pageable pageable) {
 		Set<Long> categoryIds = categoryId == null ? null : categoryService.branchIds(categoryId);
 		String search = description == null || description.isBlank() ? null : description.strip();
 		Decimals decimals = configurationService.decimals();
-		return transactionRepository.search(currentUser.id(), accountId, categoryIds, uncategorized, type, status,
-				dateFrom, dateTo, search, withStableOrder(pageable))
+		return transactionRepository.search(currentUser.id(), accountId, categoryIds, uncategorized,
+				includeInitial && accountId != null, type, status, dateFrom, dateTo, search, withStableOrder(pageable))
 				.map(transaction -> transactionMapper.toResponse(transaction,
 						decimals.roundAmount(transaction.getAmount()), decimals.roundRate(transaction.getExchangeRate()),
 						baseAmount(transaction, decimals)));

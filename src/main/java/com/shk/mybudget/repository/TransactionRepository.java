@@ -41,17 +41,18 @@ public interface TransactionRepository
 	/**
 	 * The user's transactions matching every given filter ({@code null} = any).
 	 *
-	 * @param categoryIds   any of these categories
-	 * @param uncategorized {@code true} = only those without a category, except {@code INITIAL}
-	 *                      ones and transfers (they never have one); {@code false} = any
-	 * @param dateFrom      first date, included
-	 * @param dateTo        last date, included
-	 * @param text          part of the description, the bank description or the bank reference,
-	 *                      ignoring case and accents
+	 * @param categoryIds    any of these categories
+	 * @param uncategorized  {@code true} = only those without a category, except {@code INITIAL}
+	 *                       ones and transfers (they never have one); {@code false} = any
+	 * @param includeInitial {@code false} = without the {@code INITIAL} ones
+	 * @param dateFrom       first date, included
+	 * @param dateTo         last date, included
+	 * @param text           part of the description, the bank description or the bank reference,
+	 *                       ignoring case and accents
 	 */
 	default Page<Transaction> search(UUID userId, Long accountId, Collection<Long> categoryIds,
-			boolean uncategorized, TransactionType type, TransactionStatus status, LocalDate dateFrom, LocalDate dateTo,
-			String text, Pageable pageable) {
+			boolean uncategorized, boolean includeInitial, TransactionType type, TransactionStatus status,
+			LocalDate dateFrom, LocalDate dateTo, String text, Pageable pageable) {
 		List<Specification<Transaction>> filters = new ArrayList<>();
 		filters.add((root, query, cb) -> cb.equal(root.get("account").get("userId"), userId));
 		if (accountId != null) {
@@ -64,6 +65,9 @@ public interface TransactionRepository
 			filters.add((root, query, cb) -> cb.and(cb.isNull(root.get("category")),
 					cb.isNull(root.get("transferTransactionId")),
 					cb.notEqual(root.get("status"), TransactionStatus.INITIAL)));
+		}
+		if (!includeInitial) {
+			filters.add((root, query, cb) -> cb.notEqual(root.get("status"), TransactionStatus.INITIAL));
 		}
 		if (type != null) {
 			filters.add((root, query, cb) -> cb.equal(root.get("type"), type));
