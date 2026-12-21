@@ -79,7 +79,7 @@ The goal: users log in through gatekeeper and record their transactions and tran
 - [x] **Local Docker image:** a `Dockerfile` and a `mybudget` service in `compose.yaml` (as
       in gatekeeper), so the frontend can be developed with only Docker, without a JDK or
       `bootRun`. `FRONTEND.md` reviewed before starting the frontend.
-- [~] **Hide initial transactions:** the transaction list leaves out `INITIAL` transactions
+- [x] **Hide initial transactions:** the transaction list leaves out `INITIAL` transactions
       (initial balances) unless the client asks for them with `includeInitial=true` together
       with `accountId` (the account detail); without `accountId` the flag is ignored.
       `GET /transactions/{id}` and balances are unchanged.
