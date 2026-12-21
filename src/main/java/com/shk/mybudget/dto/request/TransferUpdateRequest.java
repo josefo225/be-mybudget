@@ -18,7 +18,6 @@ public record TransferUpdateRequest(
 		@NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal fromAmount,
 		@NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal toAmount,
 		@Positive @Digits(integer = 13, fraction = 12) BigDecimal rate,
-		@Positive @Digits(integer = 13, fraction = 6) BigDecimal baseRate,
 		@NotNull Long fromVersion,
 		@NotNull Long toVersion) {
 }

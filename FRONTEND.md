@@ -139,7 +139,6 @@ and its limits, to show next to the field:
 | `transfer.initialStatus` | 422 | — | A transfer can't have the status `INITIAL` |
 | `transfer.amountsDiffer` | 422 | `currencyCode` | Both accounts have the same currency, so the amounts must be equal |
 | `transfer.rateMismatch` | 422 | — | The rate sent doesn't match the amounts |
-| `transfer.baseRateRequired` | 422 | `currencyCode` (the source's) | Neither account is in the base currency, so `baseRate` is needed |
 | `transfer.rateOutOfRange` | 422 | — | The amounts are too far apart to calculate an exchange rate |
 | `transaction.exchangeRateRequired` | 422 | `currencyCode` | The account isn't in the base currency, so the exchange rate is needed |
 | `currency.unknown` | 422 | `currencyCode` | Unknown currency code |
@@ -357,8 +356,8 @@ sides appear in `GET /transactions`.
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `GET` | `/transfers/{id}` | — | Use it for the edit form. |
-| `POST` | `/transfers` | `{ fromAccountId, toAccountId, date, description, fromAmount, toAmount, rate?, baseRate?, status }` | `201`. Needs the `Idempotency-Key` header. |
-| `PUT` | `/transfers/{id}` | `{ fromAmount, toAmount, rate?, baseRate?, fromVersion, toVersion }` | Only the amounts change, and **both** are always required. `fromVersion` and `toVersion` are `from.version` and `to.version`. |
+| `POST` | `/transfers` | `{ fromAccountId, toAccountId, date, description, fromAmount, toAmount, rate?, status }` | `201`. Needs the `Idempotency-Key` header. |
+| `PUT` | `/transfers/{id}` | `{ fromAmount, toAmount, rate?, fromVersion, toVersion }` | Only the amounts change, and **both** are always required. `fromVersion` and `toVersion` are `from.version` and `to.version`. |
 | `DELETE` | `/transfers/{id}` | — | `204`. Deletes both transactions, **permanently**: ask the user to confirm. |
 
 - **Amounts:** each in its account's currency. With the same currency show one field and send it
@@ -366,9 +365,9 @@ sides appear in `GET /transactions`.
 - **`rate`** (up to 12 decimals) is optional and only a check: `fromAmount × rate` must be within 1
   unit of the destination currency of `toAmount` (`422 transfer.rateMismatch`). Don't send back the
   `rate` of a response: it is rounded. Leave it out unless the user typed it.
-- **`baseRate`:** from the source currency to the base currency. Ask for it only when **neither**
-  account is in the base currency (also when both have the same currency); otherwise it is ignored.
-  When editing, the current value is `from.exchangeRate`.
+- **No base rate:** never ask for a rate to the base currency in a transfer. When neither account
+  is in the base currency, both sides come back with `exchangeRate` `"0"`, meaning "no rate":
+  don't show a base-currency amount for them.
 - To change the date, description or accounts, delete the transfer and create it again.
 - **Status:** each side on its own, with `PATCH /transactions/{id}/status`. If either side is
   `RECONCILED`, or either account is closed, the transfer can't be edited or deleted.

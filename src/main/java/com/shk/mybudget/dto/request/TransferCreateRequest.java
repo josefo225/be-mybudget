@@ -19,8 +19,6 @@ import jakarta.validation.constraints.Size;
  *                   {@code fromAmount} when both have the same currency
  * @param rate       optional, {@code toAmount / fromAmount}: only checked against the amounts,
  *                   never stored (more decimals than a stored rate, so big amounts can match)
- * @param baseRate   from the source currency to the user's base currency; required when neither
- *                   account is in the base currency, otherwise ignored
  * @param status     of both transactions; not {@code INITIAL}
  */
 public record TransferCreateRequest(
@@ -31,6 +29,5 @@ public record TransferCreateRequest(
 		@NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal fromAmount,
 		@NotNull @Positive @Digits(integer = 15, fraction = 4) BigDecimal toAmount,
 		@Positive @Digits(integer = 13, fraction = 12) BigDecimal rate,
-		@Positive @Digits(integer = 13, fraction = 6) BigDecimal baseRate,
 		@NotNull TransactionStatus status) {
 }

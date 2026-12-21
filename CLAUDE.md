@@ -113,9 +113,10 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   Each side changes status on its own. The client sends both amounts (equal in the same
   currency). `rate` (`toAmount / fromAmount`) is optional and never stored: when sent,
   `fromAmount × rate` must be within 1 unit of `toAmount`. Each side's `exchangeRate` comes from
-  the amounts; when neither account is in the base currency, the request needs `baseRate`
-  (source to base). Only the amounts can be edited, always both. No category, never `INITIAL`.
-  The idempotency key is stored in the source transaction.
+  the amounts; when neither account is in the base currency, both store `0` ("no rate"; the
+  client is never asked for a base rate: transfers don't count as money in or out). Only the
+  amounts can be edited, always both. No category, never `INITIAL`. The idempotency key is
+  stored in the source transaction.
 - **Categories:** hierarchical (parent/child) and with no income/expense kind: any category
   can be used for both `INFLOW` and `OUTFLOW` transactions. The tree is at most
   `mybudget.category.max-depth` levels deep (4; a root is level 1; a moved category takes its
