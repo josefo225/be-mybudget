@@ -314,6 +314,12 @@
                   "disabled": true
                 },
                 {
+                  "key": "includeInitial",
+                  "value": "true",
+                  "description": "Optional: true = also the INITIAL transactions (left out by default); only with accountId, ignored without it",
+                  "disabled": true
+                },
+                {
                   "key": "type",
                   "value": "OUTFLOW",
                   "description": "Optional: INFLOW or OUTFLOW",

@@ -46,14 +46,15 @@ public class TransactionController {
 	PagedModel<TransactionResponse> list(@RequestParam(required = false) Long accountId,
 			@RequestParam(required = false) Long categoryId,
 			@RequestParam(defaultValue = "false") boolean uncategorized,
+			@RequestParam(defaultValue = "false") boolean includeInitial,
 			@RequestParam(required = false) TransactionType type,
 			@RequestParam(required = false) TransactionStatus status,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
 			@RequestParam(required = false) String description,
 			@SortDefault(sort = "date", direction = Sort.Direction.DESC) Pageable pageable) {
-		return new PagedModel<>(transactionService.list(accountId, categoryId, uncategorized, type, status, dateFrom,
-				dateTo, description, pageable));
+		return new PagedModel<>(transactionService.list(accountId, categoryId, uncategorized, includeInitial, type,
+				status, dateFrom, dateTo, description, pageable));
 	}
 
 	@GetMapping("/{id}")

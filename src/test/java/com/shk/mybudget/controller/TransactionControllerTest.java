@@ -64,7 +64,7 @@ class TransactionControllerTest {
 	@Test
 	void listWithoutFiltersIsSortedByNewestDate() throws Exception {
 		PageRequest page = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "date"));
-		when(service.list(null, null, false, null, null, null, null, null, page))
+		when(service.list(null, null, false, false, null, null, null, null, null, page))
 				.thenReturn(new PageImpl<>(List.of(RESPONSE), page, 1));
 
 		mockMvc.perform(get(PATH))
@@ -82,11 +82,11 @@ class TransactionControllerTest {
 
 	@Test
 	void listPassesEveryFilter() throws Exception {
-		when(service.list(eq(1L), eq(5L), eq(true), eq(TransactionType.OUTFLOW), eq(TransactionStatus.PENDING),
+		when(service.list(eq(1L), eq(5L), eq(true), eq(true), eq(TransactionType.OUTFLOW), eq(TransactionStatus.PENDING),
 				eq(DATE), eq(DATE.plusDays(1)), eq("lun"), any())).thenReturn(new PageImpl<>(List.of(RESPONSE)));
 
 		mockMvc.perform(get(PATH).param("accountId", "1").param("categoryId", "5")
-				.param("uncategorized", "true").param("type", "OUTFLOW")
+				.param("uncategorized", "true").param("includeInitial", "true").param("type", "OUTFLOW")
 				.param("status", "PENDING").param("dateFrom", "2026-12-20").param("dateTo", "2026-12-21")
 				.param("description", "lun"))
 				.andExpect(status().isOk())

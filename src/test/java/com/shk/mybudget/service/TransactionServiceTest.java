@@ -97,17 +97,17 @@ class TransactionServiceTest {
 	@Test
 	void listWithoutFiltersRoundsTheNumbersAndAddsTheIdToTheOrder() {
 		Transaction transaction = transaction(TransactionStatus.PENDING);
-		when(transactionRepository.search(eq(USER_ID), isNull(), isNull(), eq(false), isNull(), isNull(),
-				isNull(), isNull(), isNull(), any())).thenReturn(new PageImpl<>(List.of(transaction)));
+		when(transactionRepository.search(eq(USER_ID), isNull(), isNull(), eq(false), eq(false), isNull(),
+				isNull(), isNull(), isNull(), isNull(), any())).thenReturn(new PageImpl<>(List.of(transaction)));
 
-		Page<TransactionResponse> result = service.list(null, null, false, null, null, null, null, "  ",
+		Page<TransactionResponse> result = service.list(null, null, false, false, null, null, null, null, "  ",
 				PageRequest.of(1, 20, Sort.by(Sort.Direction.DESC, "date")));
 
 		assertThat(result.getContent()).containsExactly(
 				response(new BigDecimal("10.13"), new BigDecimal("2.000"), new BigDecimal("20.25")));
 		ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-		verify(transactionRepository).search(any(), any(), any(), anyBoolean(), any(), any(), any(), any(),
-				any(), pageable.capture());
+		verify(transactionRepository).search(any(), any(), any(), anyBoolean(), anyBoolean(), any(), any(), any(),
+				any(), any(), pageable.capture());
 		assertThat(pageable.getValue()).isEqualTo(PageRequest.of(1, 20, BY_DATE_AND_ID));
 		verifyNoInteractions(categoryService);
 	}
@@ -115,12 +115,21 @@ class TransactionServiceTest {
 	@Test
 	void listPassesEveryFilterWithTheCategoryBranch() {
 		when(categoryService.branchIds(5L)).thenReturn(Set.of(5L, 6L));
-		when(transactionRepository.search(USER_ID, 1L, Set.of(5L, 6L), true, TransactionType.OUTFLOW,
+		when(transactionRepository.search(USER_ID, 1L, Set.of(5L, 6L), true, true, TransactionType.OUTFLOW,
 				TransactionStatus.PENDING, DATE, DATE.plusDays(1), "food", PageRequest.of(0, 20, BY_DATE_AND_ID)))
 				.thenReturn(Page.empty());
 
-		assertThat(service.list(1L, 5L, true, TransactionType.OUTFLOW, TransactionStatus.PENDING, DATE,
+		assertThat(service.list(1L, 5L, true, true, TransactionType.OUTFLOW, TransactionStatus.PENDING, DATE,
 				DATE.plusDays(1), " food ", PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "date")))).isEmpty();
+	}
+
+	@Test
+	void listIgnoresIncludeInitialWithoutAnAccount() {
+		when(transactionRepository.search(eq(USER_ID), isNull(), isNull(), eq(false), eq(false), isNull(),
+				isNull(), isNull(), isNull(), isNull(), any())).thenReturn(Page.empty());
+
+		assertThat(service.list(null, null, false, true, null, null, null, null, null,
+				PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "date")))).isEmpty();
 	}
 
 	@Test
