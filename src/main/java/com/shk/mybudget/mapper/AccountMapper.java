@@ -10,12 +10,15 @@ import org.mapstruct.MappingTarget;
 import com.shk.mybudget.dto.request.AccountCreateRequest;
 import com.shk.mybudget.dto.request.AccountUpdateRequest;
 import com.shk.mybudget.dto.response.AccountResponse;
+import com.shk.mybudget.dto.response.GroupedAccountResponse;
 import com.shk.mybudget.entity.Account;
 
 @Mapper(uses = CurrencyMapper.class, injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface AccountMapper {
 
 	AccountResponse toResponse(Account account, BigDecimal balance);
+
+	GroupedAccountResponse toGroupedResponse(Account account, BigDecimal balance, BigDecimal baseBalance);
 
 	/** User, currency and the managed fields are set by the service or JPA. */
 	@Mapping(target = "id", ignore = true)

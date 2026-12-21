@@ -214,7 +214,7 @@ class TransferServiceTest {
 	// --- update ---
 
 	@Test
-	void updateChangesBothAmountsAndTheirRates() {
+	void updateChangesDateDescriptionAndBothAmountsOnBothSides() {
 		givenStored("USD", "CRC");
 
 		TransferResponse response = service.update(11L, updateRequest("200", "100000", "500", 3L, 4L));
@@ -223,6 +223,10 @@ class TransferServiceTest {
 		assertThat(to.getAmount()).isEqualTo(new BigDecimal("100000.0000"));
 		assertThat(to.getExchangeRate()).isEqualTo(new BigDecimal("0.002000"));
 		assertThat(response.rate()).isEqualTo(new BigDecimal("500.000"));
+		assertThat(from.getDate()).isEqualTo(DATE.plusDays(1));
+		assertThat(to.getDate()).isEqualTo(DATE.plusDays(1));
+		assertThat(from.getDescription()).isEqualTo("Card payment");
+		assertThat(to.getDescription()).isEqualTo("Card payment");
 		verify(transactionRepository).saveAndFlush(from);
 		verify(transactionRepository).saveAndFlush(to);
 	}
@@ -334,8 +338,8 @@ class TransferServiceTest {
 
 	private static TransferUpdateRequest updateRequest(String fromAmount, String toAmount, String rate,
 			Long fromVersion, Long toVersion) {
-		return new TransferUpdateRequest(new BigDecimal(fromAmount), new BigDecimal(toAmount),
-				rate == null ? null : new BigDecimal(rate), fromVersion, toVersion);
+		return new TransferUpdateRequest(DATE.plusDays(1), "Card payment", new BigDecimal(fromAmount),
+				new BigDecimal(toAmount), rate == null ? null : new BigDecimal(rate), fromVersion, toVersion);
 	}
 
 	private static Account account(Long id, String currencyCode) {

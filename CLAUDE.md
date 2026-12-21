@@ -114,9 +114,10 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   currency). `rate` (`toAmount / fromAmount`) is optional and never stored: when sent,
   `fromAmount × rate` must be within 1 unit of `toAmount`. Each side's `exchangeRate` comes from
   the amounts; when neither account is in the base currency, both store `0` ("no rate"; the
-  client is never asked for a base rate: transfers don't count as money in or out). Only the
-  amounts can be edited, always both. No category, never `INITIAL`. The idempotency key is
-  stored in the source transaction.
+  client is never asked for a base rate: transfers don't count as money in or out). `PUT` edits
+  the date, the description and the amounts (always both), on both sides; never the accounts or
+  the status. No category, never `INITIAL`. The idempotency key is stored in the source
+  transaction.
 - **Categories:** hierarchical (parent/child) and with no income/expense kind: any category
   can be used for both `INFLOW` and `OUTFLOW` transactions. The tree is at most
   `mybudget.category.max-depth` levels deep (4; a root is level 1; a moved category takes its
@@ -134,6 +135,14 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **Balances:** never stored; always derived as inflows − outflows, the same formula for every
   account type. There is a single `balance`: by default it includes every status;
   with `includeProjected=false` it leaves out `PROJECTED` transactions.
+- **Account groups** (home page, `GET /accounts/groups?by=BANK|CURRENCY`): every account in
+  groups, **not paged** (approved exception: a user's accounts are few). Balances stay in each
+  account's currency; only the base amounts convert, approximately: `balance × the newest
+  exchangeRate the user recorded for that currency` (`AccountRepository.findLatestRates`:
+  latest by date then id, leaving out `PROJECTED` and rate `0`; the base currency is 1). A
+  currency with no rate gives `baseBalance: null` and `baseTotalIncomplete`; never count it as 0.
+  By bank there is no plain `total` (mixed currencies); accounts without a bank are the last
+  group (`bank: null`, the UI shows "No bank").
 - **Credit card accounts:** same formula, so their balance goes negative = debt owed (UI shows
   it as "owed"). A card purchase is an `OUTFLOW` and counts as an expense. Paying the card
   is a **transfer** (bank `OUTFLOW` → card `INFLOW`), never an expense, so spending isn't

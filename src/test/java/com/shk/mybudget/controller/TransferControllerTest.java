@@ -100,17 +100,20 @@ class TransferControllerTest {
 	}
 
 	@Test
-	void updateNeedsBothAmountsAndVersions() throws Exception {
-		when(service.update(10L, new TransferUpdateRequest(new BigDecimal("100"), new BigDecimal("51230"), null,
-				0L, 1L))).thenReturn(RESPONSE);
+	void updateNeedsDateDescriptionBothAmountsAndVersions() throws Exception {
+		when(service.update(10L, new TransferUpdateRequest(DATE, "Savings", new BigDecimal("100"),
+				new BigDecimal("51230"), null, 0L, 1L))).thenReturn(RESPONSE);
 
 		mockMvc.perform(put(PATH + "/10").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"fromAmount\":\"100\",\"toAmount\":\"51230\",\"fromVersion\":0,\"toVersion\":1}"))
+				.content("{\"date\":\"" + DATE + "\",\"description\":\"Savings\",\"fromAmount\":\"100\","
+						+ "\"toAmount\":\"51230\",\"fromVersion\":0,\"toVersion\":1}"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.from.id").value(10));
 		mockMvc.perform(put(PATH + "/10").contentType(MediaType.APPLICATION_JSON)
-				.content("{\"fromAmount\":\"-1\",\"fromVersion\":0}"))
+				.content("{\"description\":\" \",\"fromAmount\":\"-1\",\"fromVersion\":0}"))
 				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.date.code").value("NotNull"))
+				.andExpect(jsonPath("$.errors.description.code").value("NotBlank"))
 				.andExpect(jsonPath("$.errors.fromAmount.code").value("Positive"))
 				.andExpect(jsonPath("$.errors.toAmount.code").value("NotNull"))
 				.andExpect(jsonPath("$.errors.toVersion.code").value("NotNull"));

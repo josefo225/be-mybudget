@@ -86,6 +86,23 @@
           }
         },
         {
+          "name": "Account groups",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/accounts/groups?by=BANK&active=true&includeProjected=false",
+              "host": ["{{baseUrl}}"],
+              "path": ["accounts", "groups"],
+              "query": [
+                { "key": "by", "value": "BANK", "description": "Required: BANK or CURRENCY" },
+                { "key": "active", "value": "true", "description": "Optional: none = open and closed" },
+                { "key": "includeProjected", "value": "false", "description": "Default true" }
+              ]
+            },
+            "description": "Home page: every account (not paged) grouped by bank or by currency, with totals. Base amounts use the newest rate recorded for each currency (listed in rates); baseTotalIncomplete when a currency has no rate. By bank, total is null and the accounts without a bank are the last group (bank null)."
+          }
+        },
+        {
           "name": "Create account",
           "request": {
             "method": "POST",
@@ -602,7 +619,7 @@
           }
         },
         {
-          "name": "Update transfer amounts",
+          "name": "Update transfer",
           "request": {
             "method": "PUT",
             "header": [
@@ -613,7 +630,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fromAmount\": \"200\",\n  \"toAmount\": \"200\",\n  \"fromVersion\": 1,\n  \"toVersion\": 0\n}",
+              "raw": "{\n  \"date\": \"2026-12-21\",\n  \"description\": \"Card payment\",\n  \"fromAmount\": \"200\",\n  \"toAmount\": \"200\",\n  \"fromVersion\": 1,\n  \"toVersion\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -630,7 +647,7 @@
                 "{{transferId}}"
               ]
             },
-            "description": "Only the amounts change, always both, with from.version and to.version of the loaded transfer. A RECONCILED side returns 422 transaction.reconciled."
+            "description": "Changes the date, the description and both amounts (all required), on both sides, with from.version and to.version of the loaded transfer. A RECONCILED side returns 422 transaction.reconciled."
           }
         },
         {

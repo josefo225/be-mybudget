@@ -63,4 +63,21 @@ public interface AccountRepository extends JpaRepository<Account, Long>, JpaSpec
 			""", nativeQuery = true)
 	List<AccountBalance> findBalances(@Param("accountIds") Collection<Long> accountIds,
 			@Param("includeProjected") boolean includeProjected);
+
+	/**
+	 * The newest exchange rate (to the base currency) the user recorded for each currency of their
+	 * accounts: the latest transaction by date, then id. Rates of {@code 0} (transfers between two
+	 * accounts outside the base currency) and {@code PROJECTED} transactions (a guess) are left
+	 * out. A currency without such a transaction is not returned.
+	 */
+	@Query(value = """
+			SELECT DISTINCT ON (a.currency_id) a.currency_id AS currencyId, t.exchange_rate AS rate
+			FROM mybudget.transaction t
+			JOIN mybudget.account a ON a.id = t.account_id
+			WHERE a.user_id = :userId
+			  AND t.exchange_rate > 0
+			  AND t.status <> 'PROJECTED'
+			ORDER BY a.currency_id, t.date DESC, t.id DESC
+			""", nativeQuery = true)
+	List<CurrencyRate> findLatestRates(@Param("userId") UUID userId);
 }

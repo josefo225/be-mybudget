@@ -31,9 +31,12 @@ as backend features are built.
 without planned (`PROJECTED`) transactions, in each account's own currency. The list is paged
 (`size` up to 100).
 
+**Home page:** the accounts in groups, by bank or by currency, each with its totals:
+`GET /accounts/groups?by=BANK&active=true&includeProjected=false` (see [Accounts](#accounts)).
+
 **Not available yet** (don't build screens for these, and don't calculate them in the frontend):
 
-- A total across accounts, or income and expense totals by period or category (Reports).
+- A total across all accounts, or income and expense totals by period or category (Reports).
 - Budgets, recurring transactions and importing bank files.
 - Changing the base currency.
 
@@ -304,6 +307,48 @@ There is no delete: accounts are closed, and a closed account's transactions are
 initial balance is an `INITIAL` transaction (see [Transactions](#transactions)). `balance` is
 rounded to `amountDecimals`. `name` and `bank` max 120 characters. Account names can repeat.
 
+#### Account groups (home page)
+
+`GET /accounts/groups?by=BANK|CURRENCY`: every account (not paged), in groups. `by` is required
+(missing or unknown → `400 request.invalid`). Optional `active` and `includeProjected` filters,
+as in `GET /accounts`.
+
+```json
+[
+  { "bank": "BAC", "currency": null, "total": null,
+    "baseTotal": "1071157.3750", "baseTotalIncomplete": false,
+    "rates": [{ "currencyCode": "USD", "rate": "510.250000" }],
+    "accounts": [
+      { "id": 1, "name": "Checking", "currency": { "code": "CRC", "name": "Costa Rican colón", "symbol": "₡" },
+        "accountType": "BANK", "bank": "BAC", "active": true, "version": 3,
+        "balance": "1250000.0000", "baseBalance": "1250000.0000" },
+      { "id": 2, "name": "Visa", "currency": { "code": "USD", "name": "US dollar", "symbol": "$" },
+        "accountType": "CREDIT_CARD", "bank": "BAC", "active": true, "version": 1,
+        "balance": "-350.5000", "baseBalance": "-178842.6250" }
+    ] },
+  { "bank": null, "currency": null, "total": null, "baseTotal": "45000.0000",
+    "baseTotalIncomplete": false, "rates": [], "accounts": [ ... ] }
+]
+```
+
+- **By bank:** `bank` is set and `total` is `null` (a bank's accounts can have several
+  currencies); only `baseTotal`. The accounts without a bank come last with `bank: null`: show
+  them as "No bank" (translated).
+- **By currency:** `currency` is set (`bank` is `null`); `total` is the plain sum in that
+  currency, and `baseTotal` the same in the base currency.
+- **Base amounts are approximate:** balances stay in each account's currency. `baseBalance` is
+  `balance` × the **newest rate the user recorded for that currency** (the latest transaction's
+  `exchangeRate`, leaving out `PROJECTED` ones and transfers with rate `0`). The base currency
+  uses 1. `rates` lists the rates a group used (not the base currency): show them next to the
+  base total, e.g. "≈ ₡1,071,157 (USD at 510.25)".
+- **No rate yet** (a currency with no transaction that has a rate): its accounts have
+  `baseBalance: null`, the group's `baseTotal` leaves them out and `baseTotalIncomplete` is
+  `true` (`baseTotal` is `null` if no account in the group could be converted). Mark the total
+  as incomplete; never show it as exact. A zero balance needs no rate.
+- Groups are sorted by bank name (ignoring case) or currency code; accounts by name. Bank names
+  are grouped exactly as typed ("BAC" and "bac" are two groups). Amounts are rounded to
+  `amountDecimals`, rates to `rateDecimals`.
+
 ### Transactions
 
 Response (`TransactionResponse`):
@@ -357,7 +402,7 @@ sides appear in `GET /transactions`.
 |---|---|---|---|
 | `GET` | `/transfers/{id}` | — | Use it for the edit form. |
 | `POST` | `/transfers` | `{ fromAccountId, toAccountId, date, description, fromAmount, toAmount, rate?, status }` | `201`. Needs the `Idempotency-Key` header. |
-| `PUT` | `/transfers/{id}` | `{ fromAmount, toAmount, rate?, fromVersion, toVersion }` | Only the amounts change, and **both** are always required. `fromVersion` and `toVersion` are `from.version` and `to.version`. |
+| `PUT` | `/transfers/{id}` | `{ date, description, fromAmount, toAmount, rate?, fromVersion, toVersion }` | Changes the date, the description and the amounts, on both sides. Send all of them (**both** amounts always), with the same rules as when creating. `fromVersion` and `toVersion` are `from.version` and `to.version`. |
 | `DELETE` | `/transfers/{id}` | — | `204`. Deletes both transactions, **permanently**: ask the user to confirm. |
 
 - **Amounts:** each in its account's currency. With the same currency show one field and send it
@@ -368,7 +413,8 @@ sides appear in `GET /transactions`.
 - **No base rate:** never ask for a rate to the base currency in a transfer. When neither account
   is in the base currency, both sides come back with `exchangeRate` `"0"`, meaning "no rate":
   don't show a base-currency amount for them.
-- To change the date, description or accounts, delete the transfer and create it again.
+- The accounts and the status can't change in `PUT`: to change the accounts, delete the transfer
+  and create it again.
 - **Status:** each side on its own, with `PATCH /transactions/{id}/status`. If either side is
   `RECONCILED`, or either account is closed, the transfer can't be edited or deleted.
 - `422` codes: `configuration.baseCurrencyMissing`, `account.unknown`, `account.inactive`,
