@@ -2,9 +2,13 @@ package com.shk.mybudget.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,14 +30,19 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import com.shk.mybudget.config.CurrentUser;
 import com.shk.mybudget.dto.request.AccountActiveRequest;
 import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountGroupBy;
 import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountGroupResponse;
 import com.shk.mybudget.dto.response.AccountResponse;
+import com.shk.mybudget.dto.response.CurrencyRateResponse;
 import com.shk.mybudget.dto.response.CurrencyResponse;
+import com.shk.mybudget.dto.response.GroupedAccountResponse;
 import com.shk.mybudget.entity.Account;
 import com.shk.mybudget.entity.AccountType;
 import com.shk.mybudget.entity.Currency;
@@ -42,6 +51,7 @@ import com.shk.mybudget.exception.ResourceNotFoundException;
 import com.shk.mybudget.mapper.AccountMapper;
 import com.shk.mybudget.repository.AccountBalance;
 import com.shk.mybudget.repository.AccountRepository;
+import com.shk.mybudget.repository.CurrencyRate;
 import com.shk.mybudget.repository.CurrencyRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -214,6 +224,151 @@ class AccountServiceTest {
 		assertThatThrownBy(() -> service.changeActive(1L, new AccountActiveRequest(false, 1L)))
 				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
 		assertThat(account.isActive()).isTrue();
+	}
+
+	// --- groups ---
+
+	@Test
+	void groupsByBankConvertWithTheLatestRateOfEachCurrencyAndPutNoBankLast() {
+		givenGroupData();
+
+		List<AccountGroupResponse> groups = service.groups(AccountGroupBy.BANK, null, true);
+
+		assertThat(groups).extracting(AccountGroupResponse::bank).containsExactly("BAC", "BCR", null);
+		assertThat(groups).extracting(AccountGroupResponse::currency, AccountGroupResponse::total)
+				.containsOnly(tuple(null, null));
+
+		AccountGroupResponse bac = groups.get(0);
+		assertThat(bac.baseTotal()).isEqualTo(new BigDecimal("1071157.38"));
+		assertThat(bac.baseTotalIncomplete()).isFalse();
+		assertThat(bac.rates()).containsExactly(new CurrencyRateResponse("USD", new BigDecimal("510.250000")));
+		assertThat(bac.accounts()).extracting(GroupedAccountResponse::name, GroupedAccountResponse::balance,
+				GroupedAccountResponse::baseBalance).containsExactly(
+						tuple("Checking", new BigDecimal("1250000.00"), new BigDecimal("1250000.00")),
+						tuple("Visa", new BigDecimal("-350.50"), new BigDecimal("-178842.63")));
+
+		// GBP has no rate: left out of the total, which is marked incomplete.
+		AccountGroupResponse bcr = groups.get(1);
+		assertThat(bcr.baseTotal()).isEqualTo(new BigDecimal("672000.00"));
+		assertThat(bcr.baseTotalIncomplete()).isTrue();
+		assertThat(bcr.rates()).containsExactly(new CurrencyRateResponse("EUR", new BigDecimal("560.000000")));
+		assertThat(bcr.accounts()).extracting(GroupedAccountResponse::baseBalance)
+				.containsExactly(new BigDecimal("672000.00"), null);
+
+		// A zero balance needs no rate.
+		AccountGroupResponse noBank = groups.get(2);
+		assertThat(noBank.baseTotal()).isEqualTo(new BigDecimal("45000.00"));
+		assertThat(noBank.baseTotalIncomplete()).isFalse();
+		assertThat(noBank.rates()).isEmpty();
+		assertThat(noBank.accounts()).extracting(GroupedAccountResponse::baseBalance)
+				.containsExactly(new BigDecimal("0.00"), new BigDecimal("45000.00"));
+	}
+
+	@Test
+	void groupsByCurrencyAddThePlainTotalAndTheBaseTotal() {
+		givenGroupData();
+
+		List<AccountGroupResponse> groups = service.groups(AccountGroupBy.CURRENCY, null, true);
+
+		assertThat(groups).extracting(group -> group.currency().code()).containsExactly("CRC", "EUR", "GBP", "USD");
+		assertThat(groups).extracting(AccountGroupResponse::bank).containsOnly((String) null);
+		assertThat(groups).extracting(AccountGroupResponse::total, AccountGroupResponse::baseTotal,
+				AccountGroupResponse::baseTotalIncomplete).containsExactly(
+						tuple(new BigDecimal("1295000.00"), new BigDecimal("1295000.00"), false),
+						tuple(new BigDecimal("1200.00"), new BigDecimal("672000.00"), false),
+						tuple(new BigDecimal("300.00"), new BigDecimal("0.00"), true),
+						tuple(new BigDecimal("-350.50"), new BigDecimal("-178842.63"), false));
+		assertThat(groups.get(0).rates()).isEmpty();
+		assertThat(groups.get(2).rates()).isEmpty();
+		assertThat(groups.get(3).rates()).containsExactly(new CurrencyRateResponse("USD", new BigDecimal("510.250000")));
+	}
+
+	@Test
+	void groupsWithoutAnyRateHaveNoBaseTotal() {
+		Currency gbp = currency(4L, "GBP");
+		Account pounds = account(4L, "Pounds", gbp, "BCR");
+		givenAccounts(false, List.of(pounds));
+		when(accountRepository.findBalances(List.of(4L), false)).thenReturn(List.of(balance(4L, "300")));
+		when(configurationService.baseCurrency()).thenReturn(currency(1L, "CRC"));
+		when(accountRepository.findLatestRates(USER_ID)).thenReturn(List.of());
+
+		List<AccountGroupResponse> groups = service.groups(AccountGroupBy.BANK, false, false);
+
+		assertThat(groups).singleElement().satisfies(group -> {
+			assertThat(group.baseTotal()).isNull();
+			assertThat(group.baseTotalIncomplete()).isTrue();
+		});
+	}
+
+	@Test
+	void groupsWithNoAccountsSkipTheOtherQueries() {
+		givenAccounts(null, List.of());
+
+		assertThat(service.groups(AccountGroupBy.BANK, null, true)).isEmpty();
+		verify(accountRepository, never()).findBalances(anyCollection(), anyBoolean());
+		verify(accountRepository, never()).findLatestRates(any());
+	}
+
+	/**
+	 * Base currency CRC; latest rates: USD 510.25 and EUR 560, none for GBP. Banks BAC (CRC and
+	 * USD), BCR (EUR and GBP) and no bank (CRC, and GBP with a zero balance).
+	 */
+	private void givenGroupData() {
+		Currency crc = currency(1L, "CRC");
+		Currency usd = currency(2L, "USD");
+		Currency eur = currency(3L, "EUR");
+		Currency gbp = currency(4L, "GBP");
+		List<Account> accounts = List.of(account(1L, "Checking", crc, "BAC"), account(6L, "Empty", gbp, null),
+				account(3L, "Euro savings", eur, "BCR"), account(4L, "Pounds", gbp, "BCR"),
+				account(2L, "Visa", usd, "BAC"), account(5L, "Wallet", crc, null));
+		givenAccounts(null, accounts);
+		when(accountRepository.findBalances(List.of(1L, 6L, 3L, 4L, 2L, 5L), true)).thenReturn(List.of(
+				balance(1L, "1250000"), balance(2L, "-350.5"), balance(3L, "1200"), balance(4L, "300"),
+				balance(5L, "45000")));
+		when(configurationService.baseCurrency()).thenReturn(crc);
+		when(accountRepository.findLatestRates(USER_ID))
+				.thenReturn(List.of(rate(1L, "1.000000"), rate(2L, "510.250000"), rate(3L, "560.000000")));
+	}
+
+	private void givenAccounts(Boolean active, List<Account> accounts) {
+		when(accountRepository.search(eq(USER_ID), eq(active), isNull(),
+				argThat(pageable -> pageable.isUnpaged() && pageable.getSort().equals(Sort.by("name")))))
+				.thenReturn(new PageImpl<>(accounts));
+		lenient().when(accountMapper.toGroupedResponse(any(), any(), any())).thenAnswer(invocation -> {
+			Account account = invocation.getArgument(0);
+			return new GroupedAccountResponse(account.getId(), account.getName(),
+					new CurrencyResponse(account.getCurrency().getCode(), null, null), AccountType.BANK,
+					account.getBank(), true, 0, invocation.getArgument(1), invocation.getArgument(2));
+		});
+	}
+
+	private static Account account(Long id, String name, Currency currency, String bank) {
+		Account account = account(id, 0);
+		account.setName(name);
+		account.setCurrency(currency);
+		account.setBank(bank);
+		return account;
+	}
+
+	private static Currency currency(Long id, String code) {
+		Currency currency = new Currency();
+		currency.setId(id);
+		currency.setCode(code);
+		return currency;
+	}
+
+	private static CurrencyRate rate(Long currencyId, String rate) {
+		return new CurrencyRate() {
+			@Override
+			public Long getCurrencyId() {
+				return currencyId;
+			}
+
+			@Override
+			public BigDecimal getRate() {
+				return new BigDecimal(rate);
+			}
+		};
 	}
 
 	private static Account account(Long id, long version) {

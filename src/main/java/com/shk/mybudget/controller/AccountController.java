@@ -1,5 +1,7 @@
 package com.shk.mybudget.controller;
 
+import java.util.List;
+
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.data.web.SortDefault;
@@ -17,7 +19,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.shk.mybudget.dto.request.AccountActiveRequest;
 import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountGroupBy;
 import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountGroupResponse;
 import com.shk.mybudget.dto.response.AccountResponse;
 import com.shk.mybudget.service.AccountService;
 
@@ -39,6 +43,13 @@ public class AccountController {
 			@RequestParam(defaultValue = "true") boolean includeProjected,
 			@SortDefault(sort = "name") Pageable pageable) {
 		return new PagedModel<>(accountService.list(active, name, includeProjected, pageable));
+	}
+
+	/** All the accounts in groups, for the home page. Not paged: a user's accounts are few. */
+	@GetMapping("/groups")
+	List<AccountGroupResponse> groups(@RequestParam AccountGroupBy by, @RequestParam(required = false) Boolean active,
+			@RequestParam(defaultValue = "true") boolean includeProjected) {
+		return accountService.groups(by, active, includeProjected);
 	}
 
 	@GetMapping("/{id}")

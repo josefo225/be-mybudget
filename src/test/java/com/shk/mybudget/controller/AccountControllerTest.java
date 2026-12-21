@@ -1,6 +1,8 @@
 package com.shk.mybudget.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -26,9 +28,13 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.shk.mybudget.dto.request.AccountActiveRequest;
 import com.shk.mybudget.dto.request.AccountCreateRequest;
+import com.shk.mybudget.dto.request.AccountGroupBy;
 import com.shk.mybudget.dto.request.AccountUpdateRequest;
+import com.shk.mybudget.dto.response.AccountGroupResponse;
 import com.shk.mybudget.dto.response.AccountResponse;
+import com.shk.mybudget.dto.response.CurrencyRateResponse;
 import com.shk.mybudget.dto.response.CurrencyResponse;
+import com.shk.mybudget.dto.response.GroupedAccountResponse;
 import com.shk.mybudget.entity.AccountType;
 import com.shk.mybudget.exception.ResourceNotFoundException;
 import com.shk.mybudget.service.AccountService;
@@ -81,6 +87,48 @@ class AccountControllerTest {
 				.andExpect(jsonPath("$.currency.code").value("USD"))
 				.andExpect(jsonPath("$.currency.symbol").value("$"))
 				.andExpect(jsonPath("$.accountType").value("BANK"));
+	}
+
+	@Test
+	void groupsReturnsAListWithMoneyAsStringsAndNulls() throws Exception {
+		GroupedAccountResponse account = new GroupedAccountResponse(2L, "Pounds",
+				new CurrencyResponse("GBP", "Pound sterling", "£"), AccountType.BANK, null, true, 0,
+				new BigDecimal("300.00"), null);
+		AccountGroupResponse group = new AccountGroupResponse(null, null, null, new BigDecimal("672000.00"), true,
+				List.of(new CurrencyRateResponse("EUR", new BigDecimal("560.000000"))), List.of(account));
+		when(service.groups(AccountGroupBy.BANK, null, true)).thenReturn(List.of(group));
+
+		mockMvc.perform(get("/api/v1/accounts/groups").param("by", "BANK"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].bank").value(nullValue()))
+				.andExpect(jsonPath("$[0].total").value(nullValue()))
+				.andExpect(jsonPath("$[0].baseTotal").value("672000.00"))
+				.andExpect(jsonPath("$[0].baseTotalIncomplete").value(true))
+				.andExpect(jsonPath("$[0].rates[0].currencyCode").value("EUR"))
+				.andExpect(jsonPath("$[0].rates[0].rate").value("560.000000"))
+				.andExpect(jsonPath("$[0].accounts[0].balance").value("300.00"))
+				.andExpect(jsonPath("$[0].accounts[0].baseBalance").value(nullValue()));
+	}
+
+	@Test
+	void groupsPassesFilters() throws Exception {
+		when(service.groups(AccountGroupBy.CURRENCY, false, false)).thenReturn(List.of());
+
+		mockMvc.perform(get("/api/v1/accounts/groups").param("by", "CURRENCY").param("active", "false")
+				.param("includeProjected", "false"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$").isEmpty());
+	}
+
+	@Test
+	void groupsWithoutOrWithAnUnknownGroupingReturns400() throws Exception {
+		mockMvc.perform(get("/api/v1/accounts/groups"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("request.invalid"));
+		mockMvc.perform(get("/api/v1/accounts/groups").param("by", "TYPE"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("request.invalid"));
+		verify(service, never()).groups(any(), any(), anyBoolean());
 	}
 
 	@Test

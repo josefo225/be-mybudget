@@ -35,6 +35,10 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/currencies
 # name: part of the name, ignoring case and accents
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/accounts?active=true&name=sav&includeProjected=true&page=0&size=20&sort=name,asc"
 
+# Account groups for the home page (by: BANK or CURRENCY, required; active and includeProjected optional)
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/accounts/groups?by=BANK&active=true&includeProjected=false"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/accounts/groups?by=CURRENCY"
+
 # Get account
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/accounts/1?includeProjected=true"
 
@@ -151,10 +155,10 @@ curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/tran
   -H "Content-Type: application/json" -H "Idempotency-Key: 7f0c1a52-3b0e-4c0f-9d53-2f1f4f1f7a03" \
   -d '{"fromAccountId": 1, "toAccountId": 2, "date": "2026-12-20", "description": "Card payment", "fromAmount": "100", "toAmount": "51230", "rate": "512.30", "status": "PENDING"}'
 
-# Change the amounts (always both, with the versions of both transactions)
+# Change the date, description and amounts (all required, on both sides, with the versions of both transactions)
 curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/transfers/1 \
   -H "Content-Type: application/json" \
-  -d '{"fromAmount": "200", "toAmount": "102460", "fromVersion": 1, "toVersion": 0}'
+  -d '{"date": "2026-12-21", "description": "Card payment", "fromAmount": "200", "toAmount": "102460", "fromVersion": 1, "toVersion": 0}'
 
 # Delete both transactions (permanent)
 curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8082/api/v1/transfers/1

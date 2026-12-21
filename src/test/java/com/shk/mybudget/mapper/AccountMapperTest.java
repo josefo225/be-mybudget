@@ -13,6 +13,7 @@ import com.shk.mybudget.dto.request.AccountCreateRequest;
 import com.shk.mybudget.dto.request.AccountUpdateRequest;
 import com.shk.mybudget.dto.response.AccountResponse;
 import com.shk.mybudget.dto.response.CurrencyResponse;
+import com.shk.mybudget.dto.response.GroupedAccountResponse;
 import com.shk.mybudget.entity.Account;
 import com.shk.mybudget.entity.AccountType;
 import com.shk.mybudget.entity.Currency;
@@ -40,6 +41,27 @@ class AccountMapperTest {
 
 		assertThat(response).isEqualTo(new AccountResponse(5L, "Savings", currencyResponse, AccountType.BANK, "Bank A",
 				true, 2, new BigDecimal("10.5")));
+	}
+
+	@Test
+	void toGroupedResponseMapsFieldsCurrencyAndBothBalances() {
+		Currency currency = new Currency();
+		CurrencyResponse currencyResponse = new CurrencyResponse("USD", "US dollar", "$");
+		when(currencyMapper.toResponse(currency)).thenReturn(currencyResponse);
+		Account account = new Account();
+		account.setId(5L);
+		account.setName("Visa");
+		account.setCurrency(currency);
+		account.setAccountType(AccountType.CREDIT_CARD);
+		account.setBank("Bank A");
+		account.setActive(true);
+		account.setVersion(2);
+
+		GroupedAccountResponse response = mapper.toGroupedResponse(account, new BigDecimal("-10.5"),
+				new BigDecimal("-5000"));
+
+		assertThat(response).isEqualTo(new GroupedAccountResponse(5L, "Visa", currencyResponse,
+				AccountType.CREDIT_CARD, "Bank A", true, 2, new BigDecimal("-10.5"), new BigDecimal("-5000")));
 	}
 
 	@Test

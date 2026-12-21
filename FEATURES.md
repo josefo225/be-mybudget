@@ -93,6 +93,16 @@ The goal: plan and analyze money on top of the recorded transactions.
       sides' `exchangeRate` still comes from the amounts; when neither is, both sides store `0`
       ("no rate"). Transfers don't count as money in or out, and a per-account report shows
       amounts in the account's own currency, so the base amount isn't needed.
+- [x] **Account groups:** for the home page, `GET /accounts/groups?by=BANK|CURRENCY` returns
+      every account (not paged) in groups, each with its accounts and totals. By currency: the
+      plain total in that currency and the total in the base currency. By bank: only the total
+      in the base currency (mixed currencies). Accounts without a bank come last (`bank: null`,
+      the UI shows "No bank"). Balances stay in each account's currency; base amounts are
+      approximate: `balance × the newest rate the user recorded for that currency` (leaving out
+      `PROJECTED` transactions and rate `0`), with the rates used in each group. A currency with
+      no rate leaves its accounts out of the base total, marked incomplete. Also:
+      `PUT /transfers/{id}` changes the date and description too (required, as when creating),
+      on both sides.
 - [ ] **Budgets:** a user can have several budgets, each with a unique name, a period
       (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
       chooses a start date (not stored); the backend sums the transactions in that period by
@@ -104,7 +114,6 @@ The goal: plan and analyze money on top of the recorded transactions.
       exchange rate: it is an input parameter when a transaction from the rule is saved.
       To decide: whether a rule can create transfers (e.g. a monthly card payment); today the
       rule has a single account.
-- [ ] **Reports:** summaries by period, category and account.
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
 
 ## Phase 3 — the rest

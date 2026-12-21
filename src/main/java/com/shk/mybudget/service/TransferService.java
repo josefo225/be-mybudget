@@ -3,6 +3,7 @@ package com.shk.mybudget.service;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -108,7 +109,7 @@ public class TransferService {
 		return toResponse(transfer);
 	}
 
-	/** Changes both amounts, the only thing that can change in a transfer. */
+	/** Changes the date, the description and both amounts, on both sides. */
 	@Transactional
 	public TransferResponse update(Long id, TransferUpdateRequest request) {
 		Transfer transfer = find(id);
@@ -116,6 +117,10 @@ public class TransferService {
 		TransactionService.checkVersion(transfer.to(), request.toVersion());
 		checkEditable(transfer);
 		setAmounts(transfer, request.fromAmount(), request.toAmount(), request.rate());
+		for (Transaction side : List.of(transfer.from(), transfer.to())) {
+			side.setDate(request.date());
+			side.setDescription(request.description());
+		}
 		transactionRepository.saveAndFlush(transfer.from());
 		transactionRepository.saveAndFlush(transfer.to());
 		log.info("Transfer updated: fromId={}, toId={}", transfer.from().getId(), transfer.to().getId());
