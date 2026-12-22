@@ -13,6 +13,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.shk.mybudget.entity.Transaction;
 import com.shk.mybudget.entity.TransactionStatus;
@@ -33,6 +35,20 @@ public interface TransactionRepository
 	Optional<Transaction> findByAccountIdAndIdempotencyKey(Long accountId, UUID idempotencyKey);
 
 	boolean existsByAccountIdAndStatus(Long accountId, TransactionStatus status);
+
+	/**
+	 * The account's transactions dated (by the user or by the bank) between two days, both included,
+	 * to compare them with a bank file.
+	 */
+	@EntityGraph(attributePaths = "category")
+	@Query("""
+			SELECT t FROM Transaction t
+			WHERE t.account.id = :accountId
+			  AND (t.date BETWEEN :dateFrom AND :dateTo OR t.bankDate BETWEEN :dateFrom AND :dateTo)
+			ORDER BY t.id
+			""")
+	List<Transaction> findToImport(@Param("accountId") Long accountId, @Param("dateFrom") LocalDate dateFrom,
+			@Param("dateTo") LocalDate dateTo);
 
 	@Override
 	@EntityGraph(attributePaths = { "account.currency", "category" })

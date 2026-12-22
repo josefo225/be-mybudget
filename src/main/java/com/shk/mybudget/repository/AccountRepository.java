@@ -12,10 +12,13 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.shk.mybudget.entity.Account;
+
+import jakarta.persistence.LockModeType;
 
 /**
  * Account lookups load the currency in the same query, since every response includes it.
@@ -24,6 +27,14 @@ public interface AccountRepository extends JpaRepository<Account, Long>, JpaSpec
 
 	@EntityGraph(attributePaths = "currency")
 	Optional<Account> findByIdAndUserId(Long id, UUID userId);
+
+	/**
+	 * The account, locked until the transaction ends: two imports into it run one after the other, so
+	 * the second one sees what the first one saved.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT a FROM Account a WHERE a.id = :id AND a.userId = :userId")
+	Optional<Account> findAndLock(@Param("id") Long id, @Param("userId") UUID userId);
 
 	@Override
 	@EntityGraph(attributePaths = "currency")
