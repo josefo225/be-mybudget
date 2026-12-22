@@ -112,10 +112,11 @@ The goal: plan and analyze money on top of the recorded transactions.
       with one of its ancestors; spent = outflows − inflows of `PENDING` and `RECONCILED`
       transactions (`includeProjected=true` adds `PROJECTED`), each converted with its own
       exchange rate.
-- [ ] **Recurring transactions:** rules that create `PROJECTED` transactions. The rule has no
-      exchange rate: it is an input parameter when a transaction from the rule is saved.
-      To decide: whether a rule can create transfers (e.g. a monthly card payment); today the
-      rule has a single account.
+- [x] **Recurring transactions:** rules (daily, weekly, monthly, yearly; optional end date) to
+      create `PROJECTED` transactions. Nothing is created automatically: the user saves or skips
+      each one and the rule moves to its next date. The rule has no exchange rate: it is given
+      when a transaction is saved, with an optional amount for that one time.
+      Decided: a rule never creates transfers (not needed).
 - [ ] **Import:** load transactions from bank files (CSV/OFX).
 
 ## Phase 3 — the rest

@@ -37,7 +37,7 @@ without planned (`PROJECTED`) transactions, in each account's own currency. The 
 **Not available yet** (don't build screens for these, and don't calculate them in the frontend):
 
 - A total across all accounts, or income and expense totals by period or category (Reports).
-- Recurring transactions and importing bank files.
+- Importing bank files.
 - Changing the base currency.
 
 ## API basics
@@ -157,6 +157,10 @@ and its limits, to show next to the field:
 | `budget.nameTaken` | 422 | `name` | Another budget already has this name (closed ones too) |
 | `budget.categoryRepeated` | 422 | `categoryId` | The category is more than once in the budget |
 | `budget.categoryOverlap` | 422 | `categoryId`, `ancestorId` | The budget has a category together with one of its ancestors, which already covers it |
+| `recurringTransaction.notFound` | 404 | `id` | Recurring transaction doesn't exist or belongs to another user |
+| `recurringTransaction.endBeforeStart` | 422 | — | The end date can't be before the start date |
+| `recurringTransaction.inactive` | 422 | — | The rule is closed: reopen it to save or skip |
+| `recurringTransaction.finished` | 422 | — | The rule is past its end date: there is nothing to save or skip |
 | `configuration.unknown` | 422 | `name` | Unknown setting name |
 | `configuration.notFound` | 404 | `id` (the name) | The setting isn't set yet: create it with `POST` |
 | `configuration.alreadySet` | 422 | `name` | The setting is already set. Change it with `PUT`, except the base currency, which can't be changed |
@@ -189,7 +193,7 @@ calculation (allowed).
 
 ## Creating and updating
 
-- **Idempotency:** creating a transaction or a transfer requires an `Idempotency-Key` header
+- **Idempotency:** creating a transaction (also from a recurring one) or a transfer requires an `Idempotency-Key` header
   with a UUID (`crypto.randomUUID()`). Generate it **once per user action** and send the same
   key on every retry of that action; a new action gets a new key. A retry with the same key
   returns the already-created transaction (also `201`) instead of a duplicate. A missing key or
@@ -280,10 +284,9 @@ necessary and approved by the project owner.
     of its ancestors or descendants. In the picker, once a category is chosen, disable its
     ancestors and descendants (siblings are fine). Different budgets don't affect each other.
   - When only the children are budgeted, what is recorded directly in the parent isn't in the budget.
-- **Recurring transactions** (**not available yet**): rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) that create
-  `PROJECTED` transactions. The rule has no exchange rate: when a transaction from the rule
-  is saved, the UI asks for it only if the account's currency differs from the base currency
-  (otherwise the backend sets it to 1).
+- **Recurring transactions:** rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) to create `PROJECTED`
+  transactions, e.g. the rent. **Nothing is created automatically:** show the rules that are due,
+  and the user saves or skips each one. A rule is never a transfer.
 
 ## Endpoints
 
@@ -508,6 +511,52 @@ planned amounts and `categories` come sorted by name:
   of them is removed.
 - `name` max 120 characters. `422` codes: `configuration.baseCurrencyMissing` (on create),
   `category.unknown`, `category.inactive` and the `budget.*` codes.
+
+### Recurring transactions
+
+Response (`RecurringTransactionResponse`):
+
+```json
+{ "id": 3,
+  "account": { "id": 1, "name": "Bank",
+               "currency": { "code": "CRC", "name": "Costa Rican colón", "symbol": "₡" } },
+  "description": "Rent", "type": "OUTFLOW", "amount": "250000.0000",
+  "category": { "id": 5, "name": "Home" }, "frequency": "MONTHLY",
+  "startDate": "2027-01-31", "endDate": null, "nextDate": "2027-02-28",
+  "active": true, "version": 1 }
+```
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/recurring-transactions` | — | Paged, soonest `nextDate` first. Optional filters, all combined: `active`, `accountId`, `description` (part of it, like the name search) and `dueUntil` (`YYYY-MM-DD`: next date up to that day, included; without finished ones). Amounts are rounded. |
+| `GET` | `/recurring-transactions/{id}` | — | Exact `amount`: use it for the edit form. |
+| `POST` | `/recurring-transactions` | `{ accountId, description, type, amount, categoryId?, frequency, startDate, endDate? }` | `201`. The account must be open. |
+| `PUT` | `/recurring-transactions/{id}` | `{ description, type, amount, categoryId?, frequency, startDate, endDate?, version }` | Send all fields: a missing optional field is cleared. The account can't change. |
+| `PATCH` | `/recurring-transactions/{id}/active` | `{ active, version }` | Closes (`false`) or reopens (`true`) the rule. |
+| `POST` | `/recurring-transactions/{id}/transactions` | `{ amount?, exchangeRate?, version }` | `201` with the created `TransactionResponse`. Needs the `Idempotency-Key` header. Saves the transaction of `nextDate` as `PROJECTED` and moves the rule to its following date. |
+| `POST` | `/recurring-transactions/{id}/skip` | `{ version }` | Moves the rule to its following date without creating anything. Returns the rule. |
+
+- **Due list:** `GET /recurring-transactions?active=true&dueUntil=<today>`, with "save" and "skip" on
+  each row. A rule that is several dates behind is saved or skipped once per date. The user can
+  also save future dates early, to plan ahead.
+- **After saving, reload the rule:** its `version` and `nextDate` changed, and the next save needs the
+  new version. A retry with the same `Idempotency-Key` (and the old version) returns the same
+  transaction and doesn't move the rule again.
+- **`amount`** when saving is only for that transaction (e.g. this month's electricity bill); leave
+  it out to use the rule's. **`exchangeRate`:** ask for it, as required, only when the account's
+  currency isn't the base currency.
+- The created transaction is a normal one: when it happens, change its status to `PENDING`. Editing
+  or closing the rule doesn't change it, and it has no link back to the rule.
+- **`endDate`** is optional ("repeats until I stop it" when empty) and included. After the last date
+  `nextDate` is `null`: show the rule as "Finished". A later `endDate` (or none) continues it.
+- **Dates** are counted from `startDate`: a monthly rule from the 31st uses the last day of shorter
+  months. Changing `startDate` **restarts** the rule from it: warn the user, since dates already saved
+  could come again. Changing only `frequency` continues from the current `nextDate`.
+- **Closed account or category:** the rule stays, but saving answers `422 account.inactive` or
+  `category.inactive`: offer to edit the rule (another category) or close it.
+- `description` max 255 characters. `422` codes: `account.unknown`, `account.inactive`,
+  `category.unknown`, `category.inactive`, the `recurringTransaction.*` codes and, when saving,
+  `configuration.baseCurrencyMissing` and `transaction.exchangeRateRequired`.
 
 ### Configuration
 

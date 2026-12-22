@@ -182,7 +182,7 @@ public class TransactionService {
 	}
 
 	/** Many transactions share a date: without the id, rows could repeat or be missed between pages. */
-	private static Pageable withStableOrder(Pageable pageable) {
+	static Pageable withStableOrder(Pageable pageable) {
 		return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
 				pageable.getSort().and(Sort.by(Sort.Direction.DESC, "id")));
 	}
@@ -228,6 +228,11 @@ public class TransactionService {
 		if (transaction.getCategory() != null && transaction.getCategory().getId().equals(categoryId)) {
 			return;
 		}
+		transaction.setCategory(openCategory(categoryId));
+	}
+
+	/** A category sent in a request body: it must be the user's and open. */
+	public Category openCategory(Long categoryId) {
 		Category category = categoryRepository.findByIdAndUserId(categoryId, currentUser.id())
 				.orElseThrow(() -> new BusinessRuleException("category.unknown", "Unknown category: " + categoryId,
 						Map.of("categoryId", categoryId)));
@@ -235,7 +240,7 @@ public class TransactionService {
 			throw new BusinessRuleException("category.inactive", "The category is closed: " + categoryId,
 					Map.of("categoryId", categoryId));
 		}
-		transaction.setCategory(category);
+		return category;
 	}
 
 	/**

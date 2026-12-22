@@ -31,7 +31,8 @@
     { "key": "toAccountId", "value": "2" },
     { "key": "transferId", "value": "1" },
     { "key": "parentCategoryId", "value": "1" },
-    { "key": "budgetId", "value": "1" }
+    { "key": "budgetId", "value": "1" },
+    { "key": "recurringTransactionId", "value": "1" }
   ],
   "item": [
     {
@@ -889,6 +890,282 @@
               "path": [
                 "budgets",
                 "{{budgetId}}",
+                "active"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Recurring transactions",
+      "item": [
+        {
+          "name": "List recurring transactions",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions?active=true&accountId=1&description=rent&dueUntil=2027-01-31&page=0&size=20&sort=nextDate,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions"
+              ],
+              "query": [
+                {
+                  "key": "active",
+                  "value": "true",
+                  "description": "Optional: true = open, false = closed, none = all",
+                  "disabled": true
+                },
+                {
+                  "key": "accountId",
+                  "value": "1",
+                  "description": "Optional",
+                  "disabled": true
+                },
+                {
+                  "key": "description",
+                  "value": "rent",
+                  "description": "Optional: part of the description, ignoring case and accents",
+                  "disabled": true
+                },
+                {
+                  "key": "dueUntil",
+                  "value": "2027-01-31",
+                  "description": "Optional: next date up to this day, included",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "From 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Default 20, max 100",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "nextDate,asc",
+                  "description": "Default nextDate",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get recurring transaction",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions/{{recurringTransactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions",
+                "{{recurringTransactionId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create recurring transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accountId\": 1,\n  \"description\": \"Rent\",\n  \"type\": \"OUTFLOW\",\n  \"amount\": \"250000\",\n  \"categoryId\": 1,\n  \"frequency\": \"MONTHLY\",\n  \"startDate\": \"2027-01-31\",\n  \"endDate\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions"
+              ]
+            },
+            "description": "frequency: DAILY, WEEKLY, MONTHLY, YEARLY. categoryId and endDate are optional."
+          }
+        },
+        {
+          "name": "Update recurring transaction",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Rent\",\n  \"type\": \"OUTFLOW\",\n  \"amount\": \"260000\",\n  \"categoryId\": 1,\n  \"frequency\": \"MONTHLY\",\n  \"startDate\": \"2027-01-31\",\n  \"endDate\": null,\n  \"version\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions/{{recurringTransactionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions",
+                "{{recurringTransactionId}}"
+              ]
+            },
+            "description": "Send all fields and the version you loaded. Another startDate restarts the rule from it."
+          }
+        },
+        {
+          "name": "Save next transaction",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"255000\",\n  \"exchangeRate\": null,\n  \"version\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions/{{recurringTransactionId}}/transactions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions",
+                "{{recurringTransactionId}}",
+                "transactions"
+              ]
+            },
+            "description": "Creates the PROJECTED transaction of nextDate and moves the rule to its following date. amount is optional and only for this one; exchangeRate is required when the account is not in the base currency."
+          }
+        },
+        {
+          "name": "Skip next date",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions/{{recurringTransactionId}}/skip",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions",
+                "{{recurringTransactionId}}",
+                "skip"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Close recurring transaction",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false,\n  \"version\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions/{{recurringTransactionId}}/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions",
+                "{{recurringTransactionId}}",
+                "active"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reopen recurring transaction",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true,\n  \"version\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/recurring-transactions/{{recurringTransactionId}}/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recurring-transactions",
+                "{{recurringTransactionId}}",
                 "active"
               ]
             }

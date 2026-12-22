@@ -195,6 +195,43 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/bud
   -d '{"active": false, "version": 1}'
 ```
 
+## Recurring transactions
+
+Rules to create `PROJECTED` transactions. Nothing is created automatically: save or skip each one.
+
+```bash
+# List (all optional: active, accountId, description, dueUntil, page, size, sort)
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/recurring-transactions?active=true&dueUntil=2027-01-31&page=0&size=20&sort=nextDate,asc"
+
+# Get
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/recurring-transactions/1
+
+# Create (frequency: DAILY, WEEKLY, MONTHLY, YEARLY; categoryId and endDate optional)
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/recurring-transactions \
+  -H "Content-Type: application/json" \
+  -d '{"accountId": 1, "description": "Rent", "type": "OUTFLOW", "amount": "250000", "categoryId": 1, "frequency": "MONTHLY", "startDate": "2027-01-31"}'
+
+# Update (send all fields and the version you loaded; another startDate restarts the rule)
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/recurring-transactions/1 \
+  -H "Content-Type: application/json" \
+  -d '{"description": "Rent", "type": "OUTFLOW", "amount": "260000", "categoryId": 1, "frequency": "MONTHLY", "startDate": "2027-01-31", "endDate": null, "version": 0}'
+
+# Save the next transaction (amount only for this one; exchangeRate only for another currency)
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/recurring-transactions/1/transactions \
+  -H "Content-Type: application/json" -H "Idempotency-Key: 7f0c1a52-3b0e-4c0f-9d53-2f1f4f1f7a04" \
+  -d '{"amount": "255000", "version": 1}'
+
+# Skip the next date
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/recurring-transactions/1/skip \
+  -H "Content-Type: application/json" \
+  -d '{"version": 2}'
+
+# Close (false) or reopen (true)
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/recurring-transactions/1/active \
+  -H "Content-Type: application/json" \
+  -d '{"active": false, "version": 3}'
+```
+
 ## Configuration
 
 The user's settings. The base currency has no default: set it once (signup); it can't be
