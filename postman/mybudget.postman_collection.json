@@ -1174,6 +1174,79 @@
       ]
     },
     {
+      "name": "Import",
+      "item": [
+        {
+          "name": "Preview file",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "format",
+                  "value": "BAC",
+                  "type": "text",
+                  "description": "BAC (.xls statement) or CUSTOM (mybudget CSV)"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/imports/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "imports",
+                "preview"
+              ]
+            },
+            "description": "Reads the file and suggests what to do with each row: NEW, MATCHED or IMPORTED. Saves nothing. Choose the file in Body."
+          }
+        },
+        {
+          "name": "Save rows",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"exchangeRate\": null,\n  \"rows\": [\n    {\n      \"date\": \"2026-12-02\",\n      \"description\": \"Uber Eats\",\n      \"type\": \"OUTFLOW\",\n      \"amount\": \"15270.08\",\n      \"exchangeRate\": null,\n      \"categoryId\": 1,\n      \"bankReference\": \"120100000\",\n      \"bankDescription\": \"DLC*UBER EATS SAN JOSE\",\n      \"transactionId\": null\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/accounts/{{accountId}}/imports",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "accounts",
+                "{{accountId}}",
+                "imports"
+              ]
+            },
+            "description": "The rows the user confirmed, all or none. transactionId = the existing transaction it is (null = create it). Rows already imported are skipped."
+          }
+        }
+      ]
+    },
+    {
       "name": "Configuration",
       "item": [
         {

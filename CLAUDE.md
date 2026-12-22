@@ -168,6 +168,18 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   end date continues it. A new start date restarts the rule; a new frequency alone continues from
   the current next date. Editing a rule never changes transactions already created, and they
   don't point to it. The list has a `description` filter instead of `name`.
+- **Import** (`ImportService`): two steps, `POST /accounts/{id}/imports/preview` (multipart; saves
+  nothing) and `POST /accounts/{id}/imports` (the rows the user confirmed, all or none). One reader
+  per format (`BacStatementReader`, `CustomStatementReader`), all giving `StatementRow`s. Every
+  imported transaction is `RECONCILED`. **A bank reference isn't unique** (BAC repeats it for all the
+  card purchases of a day, and in a SINPE and its fee): a row was already imported only when a
+  `RECONCILED` transaction has the same bank date, reference, description, type and amount, and
+  equal rows are counted. A match needs the same type and amount, plus the same reference or
+  description (30 days) or a near date (5 days), and a transaction tied to another movement is never
+  a match. Matching only fills in the bank fields and the status, also on transactions already
+  `RECONCILED` by hand (approved exception) and on one side of a transfer. No `Idempotency-Key`:
+  rows already imported are skipped, and the account is locked while saving. Never commit a real
+  bank file (`.gitignore`); tests use invented data.
 - **Credit card accounts:** same formula, so their balance goes negative = debt owed (UI shows
   it as "owed"). A card purchase is an `OUTFLOW` and counts as an expense. Paying the card
   is a **transfer** (bank `OUTFLOW` → card `INFLOW`), never an expense, so spending isn't

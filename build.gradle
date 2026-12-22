@@ -30,6 +30,8 @@ dependencies {
 	implementation libs.spring.boot.starter.security.oauth2.resource.server
 	implementation libs.springdoc.openapi.webmvc.ui
 	implementation libs.mapstruct
+	implementation libs.poi
+	implementation libs.commons.csv
 	runtimeOnly libs.postgresql
 	runtimeOnly libs.micrometer.registry.prometheus
 	annotationProcessor libs.mapstruct.processor

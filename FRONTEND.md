@@ -37,7 +37,6 @@ without planned (`PROJECTED`) transactions, in each account's own currency. The 
 **Not available yet** (don't build screens for these, and don't calculate them in the frontend):
 
 - A total across all accounts, or income and expense totals by period or category (Reports).
-- Importing bank files.
 - Changing the base currency.
 
 ## API basics
@@ -161,6 +160,11 @@ and its limits, to show next to the field:
 | `recurringTransaction.endBeforeStart` | 422 | — | The end date can't be before the start date |
 | `recurringTransaction.inactive` | 422 | — | The rule is closed: reopen it to save or skip |
 | `recurringTransaction.finished` | 422 | — | The rule is past its end date: there is nothing to save or skip |
+| `import.invalidFile` | 422 | — | The file isn't of the chosen format, or it is damaged |
+| `import.invalidRow` | 422 | `line`, `column` | The file has a wrong value in that line and column (the column's name in the file). For `category`: no open category has that path |
+| `import.empty` | 422 | — | The file has no transactions |
+| `import.currencyMismatch` | 422 | `fileCurrency`, `accountCurrency` | The file is from an account in another currency |
+| `import.matchInvalid` | 422 | `transactionId` | The transaction can't be that row (it changed, it doesn't exist or two rows use it): load the preview again |
 | `configuration.unknown` | 422 | `name` | Unknown setting name |
 | `configuration.notFound` | 404 | `id` (the name) | The setting isn't set yet: create it with `POST` |
 | `configuration.alreadySet` | 422 | `name` | The setting is already set. Change it with `PUT`, except the base currency, which can't be changed |
@@ -557,6 +561,73 @@ Response (`RecurringTransactionResponse`):
 - `description` max 255 characters. `422` codes: `account.unknown`, `account.inactive`,
   `category.unknown`, `category.inactive`, the `recurringTransaction.*` codes and, when saving,
   `configuration.baseCurrencyMissing` and `transaction.exchangeRateRequired`.
+
+### Import
+
+Loads an account's transactions from a file, in two steps.
+
+**1. Preview:** `POST /accounts/{id}/imports/preview`, as `multipart/form-data` with `file` (max 1 MB)
+and `format`: `BAC` (Costa Rica, the statement in `.xls`) or `CUSTOM` (below). It saves nothing. Don't
+set the `Content-Type` by hand: the browser adds it from the `FormData`.
+
+```json
+{ "rows": [
+  { "status": "MATCHED", "date": "2026-12-02", "description": "DLC*UBER EATS SAN JOSE",
+    "type": "OUTFLOW", "amount": "15270.0800", "exchangeRate": null, "category": null,
+    "bankReference": "120100000", "bankDescription": "DLC*UBER EATS SAN JOSE",
+    "transactionId": 7,
+    "matches": [ { "id": 7, "date": "2026-12-01", "description": "Uber Eats",
+                   "category": { "id": 5, "name": "Express" }, "status": "PENDING",
+                   "transferTransactionId": null } ] } ] }
+```
+
+- `status`: `NEW` (it will be created), `MATCHED` (the user probably recorded it already:
+  `transactionId` is the suggested one) or `IMPORTED` (already imported: show it disabled).
+- `matches` are all the transactions the row can be, the most likely first (also for a `NEW` row, when
+  another row fits it better). Let the user choose another one, or none to create it.
+
+**2. Save:** `POST /accounts/{id}/imports` with the rows the user confirmed. All or none are saved.
+
+```json
+{ "exchangeRate": "510.25",
+  "rows": [ { "date": "2026-12-02", "description": "Uber Eats", "type": "OUTFLOW",
+              "amount": "15270.0800", "exchangeRate": null, "categoryId": 5,
+              "bankReference": "120100000", "bankDescription": "DLC*UBER EATS SAN JOSE",
+              "transactionId": null } ] }
+```
+
+Answers `{ "created": 10, "matched": 4, "skipped": 0 }`.
+
+- **Leave out** the rows the user doesn't want. `transactionId` set = it is that transaction; `null` =
+  create it.
+- The user can edit `description`, `categoryId` and `exchangeRate` of a new row. **Send the other fields
+  exactly as they came:** they tell the bank's movements apart. A category is optional; offer only open
+  ones.
+- **A matched transaction** keeps its own date, description, category and rate; it only gets the
+  bank's data and the status `RECONCILED`. New ones are `RECONCILED` too.
+- **`exchangeRate`:** ask for one for the whole file, as required, only when the account's currency isn't
+  the base currency; a row's own rate wins.
+- **Transfers and card payments** not recorded yet come as `NEW`: warn the user to leave them out and
+  record the transfer, or they count as an expense. A recorded transfer is matched like any other
+  transaction (`transferTransactionId` isn't `null`), one side in each account's file.
+- **Safe to retry** (no `Idempotency-Key`): rows already imported are skipped and counted in
+  `skipped`, also when two files overlap.
+- `422` codes: `account.inactive`, the `import.*` codes and, when saving, `category.unknown`,
+  `category.inactive`, `configuration.baseCurrencyMissing` and `transaction.exchangeRateRequired`. A
+  file over 1 MB is `413 request.invalid`.
+
+**The `CUSTOM` format** is a CSV, separated by commas or semicolons (Excel's in Spanish), with the
+column names in the first line, in any order. Offer it as a template to download:
+
+```csv
+date,description,type,amount,exchangeRate,category,bankReference,bankDescription
+2026-12-01,Uber Eats,OUTFLOW,15270.08,,Comida > Express,120100000,DLC*UBER EATS SAN JOSE
+2026-12-15,Salary,INFLOW,500000,,,,
+```
+
+`date` (`YYYY-MM-DD`), `description`, `type` (`INFLOW` or `OUTFLOW`) and `amount` are required. Numbers have
+a decimal **point** and no thousands separator. `category` is the path of an open category from its
+root. Without `bankDescription`, the description is used.
 
 ### Configuration
 

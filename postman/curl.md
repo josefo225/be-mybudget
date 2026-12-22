@@ -232,6 +232,19 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/rec
   -d '{"active": false, "version": 3}'
 ```
 
+## Import
+
+```bash
+# Preview a file: saves nothing (format: BAC = its .xls statement, CUSTOM = mybudget's CSV)
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/accounts/1/imports/preview \
+  -F "format=CUSTOM" -F "file=@transactions.csv"
+
+# Save the confirmed rows (transactionId = the existing transaction it is; null = create it)
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/accounts/1/imports \
+  -H "Content-Type: application/json" \
+  -d '{"exchangeRate": null, "rows": [{"date": "2026-12-02", "description": "Uber Eats", "type": "OUTFLOW", "amount": "15270.08", "categoryId": 1, "bankReference": "120100000", "bankDescription": "DLC*UBER EATS SAN JOSE", "transactionId": null}]}'
+```
+
 ## Configuration
 
 The user's settings. The base currency has no default: set it once (signup); it can't be

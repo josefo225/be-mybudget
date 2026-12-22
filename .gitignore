@@ -35,3 +35,9 @@ out/
 
 ### VS Code ###
 .vscode/
+
+# Bank files have private data: never commit them.
+*.xls
+*.xlsx
+*.csv
+*.ofx

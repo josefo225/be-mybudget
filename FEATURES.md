@@ -117,7 +117,15 @@ The goal: plan and analyze money on top of the recorded transactions.
       each one and the rule moves to its next date. The rule has no exchange rate: it is given
       when a transaction is saved, with an optional amount for that one time.
       Decided: a rule never creates transfers (not needed).
-- [ ] **Import:** load transactions from bank files (CSV/OFX).
+- [x] **Import:** load an account's transactions from a file: BAC's statement (`.xls`) or
+      mybudget's own CSV, for any other bank. A preview reads the file (saving nothing) and marks
+      each row as already imported, probably recorded by the user (same amount, and the same bank
+      reference or description or a near date) or new; then the user saves the rows they
+      confirmed, which end `RECONCILED`. More banks get their own reader when there is a sample file.
+- [ ] **Remembered texts:** the user saves that a text in the bank's description means a
+      transaction (e.g. `UBER EATS` = "Uber Eats", category `Comida > Express`). The import uses it
+      to fill in new rows and to match transactions, also `PROJECTED` ones with another amount
+      (which take the bank's). New table `import_rule`, with its CRUD.
 
 ## Phase 3 — the rest
 

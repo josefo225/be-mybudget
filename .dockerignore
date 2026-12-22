@@ -7,3 +7,9 @@ notes
 postman
 sql
 *.md
+
+# Bank files have private data: never send them to an image.
+*.xls
+*.xlsx
+*.csv
+*.ofx
