@@ -41,6 +41,10 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   [README.md](README.md) in the same change (a new setting goes in its settings table, with its
   environment variable), so no setting is forgotten when deploying.
 
+- **Never delete database rows Claude didn't create.** Only test rows Claude added itself may be
+  deleted, selected by their own ids or test user, never by a broader condition. Before deleting,
+  tell the user which rows (tables, counts and whose they are).
+
 - **Temporary fixes are hardcoded** with a `TEMPORARY:` comment that explains what replaces
   them and when. Configuration properties and environment variables are only for settings
   that will stay.
@@ -143,6 +147,17 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   currency with no rate gives `baseBalance: null` and `baseTotalIncomplete`; never count it as 0.
   By bank there is no plain `total` (mixed currencies); accounts without a bank are the last
   group (`bank: null`, the UI shows "No bank").
+- **Budgets** (`BudgetService`): amounts are always in the base currency, with no currency column.
+  A budgeted category covers all its descendants, so within one budget a category can't be
+  together with one of its ancestors (`budget.categoryOverlap`). Moving a category is never
+  blocked by a budget: if it leaves an overlap, spending counts once, in the nearest budgeted
+  category, and the budget's next `PUT` must fix it. A new category must be open; one closed later
+  stays and counts. `PUT` replaces the whole category list and calls `Budget.touch()`, so the
+  version changes even when only the categories do. Progress
+  (`GET /budgets/{id}/progress?startDate=`): from the start date for one week, month or year; spent
+  = `(outflows − inflows) × each transaction's exchangeRate`. `includeProjected` defaults to
+  **`false`** here (unlike balances): spent means it already happened. `UNDER`/`AT`/`OVER`
+  compares with 4 decimals, not with the rounded values shown.
 - **Credit card accounts:** same formula, so their balance goes negative = debt owed (UI shows
   it as "owed"). A card purchase is an `OUTFLOW` and counts as an expense. Paying the card
   is a **transfer** (bank `OUTFLOW` → card `INFLOW`), never an expense, so spending isn't

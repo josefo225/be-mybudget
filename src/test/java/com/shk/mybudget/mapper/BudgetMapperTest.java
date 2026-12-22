@@ -1,0 +1,110 @@
+package com.shk.mybudget.mapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
+
+import com.shk.mybudget.dto.request.BudgetCategoryRequest;
+import com.shk.mybudget.dto.request.BudgetCreateRequest;
+import com.shk.mybudget.dto.request.BudgetUpdateRequest;
+import com.shk.mybudget.dto.response.BudgetCategoryProgressResponse;
+import com.shk.mybudget.dto.response.BudgetCategoryResponse;
+import com.shk.mybudget.dto.response.BudgetProgressResponse;
+import com.shk.mybudget.dto.response.BudgetResponse;
+import com.shk.mybudget.dto.response.BudgetStatus;
+import com.shk.mybudget.dto.response.CategorySummaryResponse;
+import com.shk.mybudget.entity.Budget;
+import com.shk.mybudget.entity.BudgetCategory;
+import com.shk.mybudget.entity.BudgetPeriod;
+import com.shk.mybudget.entity.Category;
+
+class BudgetMapperTest {
+
+	private static final CategorySummaryResponse FOOD = new CategorySummaryResponse(5L, "Food");
+	private static final List<BudgetCategoryRequest> REQUESTS = List.of(new BudgetCategoryRequest(9L, BigDecimal.TEN));
+
+	private final BudgetMapper mapper = Mappers.getMapper(BudgetMapper.class);
+
+	@Test
+	void toResponseMapsFieldsAndUsesTheGivenTotalAndCategories() {
+		List<BudgetCategoryResponse> categories = List.of(new BudgetCategoryResponse(FOOD, BigDecimal.TWO));
+
+		assertThat(mapper.toResponse(stored(), BigDecimal.TEN, categories)).isEqualTo(
+				new BudgetResponse(7L, "Home", BudgetPeriod.MONTHLY, false, 4, BigDecimal.TEN, categories));
+	}
+
+	@Test
+	void toCategoryResponseUsesTheGivenAmount() {
+		assertThat(mapper.toCategoryResponse(stored().getCategories().getFirst(), BigDecimal.TWO))
+				.isEqualTo(new BudgetCategoryResponse(FOOD, BigDecimal.TWO));
+	}
+
+	@Test
+	void toProgressMapsTheBudgetAndTheGivenValues() {
+		Budget budget = stored();
+		LocalDate start = LocalDate.of(2026, 12, 1);
+		LocalDate end = LocalDate.of(2026, 12, 31);
+		BudgetCategoryProgressResponse category = mapper.toCategoryProgress(budget.getCategories().getFirst(),
+				BigDecimal.TEN, BigDecimal.TWO, new BigDecimal("8"), BudgetStatus.UNDER);
+
+		assertThat(category).isEqualTo(new BudgetCategoryProgressResponse(FOOD, BigDecimal.TEN, BigDecimal.TWO,
+				new BigDecimal("8"), BudgetStatus.UNDER));
+		assertThat(mapper.toProgress(budget, start, end, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO,
+				BudgetStatus.AT, List.of(category)))
+				.isEqualTo(new BudgetProgressResponse(7L, "Home", BudgetPeriod.MONTHLY, start, end, BigDecimal.TEN,
+						BigDecimal.TEN, BigDecimal.ZERO, BudgetStatus.AT, List.of(category)));
+	}
+
+	@Test
+	void toEntityCopiesOnlyNameAndPeriod() {
+		Budget budget = mapper.toEntity(new BudgetCreateRequest("Home", BudgetPeriod.WEEKLY, REQUESTS));
+
+		assertThat(budget.getName()).isEqualTo("Home");
+		assertThat(budget.getPeriod()).isEqualTo(BudgetPeriod.WEEKLY);
+		assertThat(budget.getId()).isNull();
+		assertThat(budget.getUserId()).isNull();
+		assertThat(budget.getCategories()).isEmpty();
+	}
+
+	@Test
+	void updateNeverCopiesVersionOrCategories() {
+		Budget budget = stored();
+		UUID userId = budget.getUserId();
+
+		mapper.update(new BudgetUpdateRequest("Trips", BudgetPeriod.YEARLY, REQUESTS, 1L), budget);
+
+		assertThat(budget.getName()).isEqualTo("Trips");
+		assertThat(budget.getPeriod()).isEqualTo(BudgetPeriod.YEARLY);
+		assertThat(budget.getId()).isEqualTo(7L);
+		assertThat(budget.getUserId()).isEqualTo(userId);
+		assertThat(budget.getVersion()).isEqualTo(4);
+		assertThat(budget.isActive()).isFalse();
+		assertThat(budget.getCategories()).singleElement()
+				.satisfies(category -> assertThat(category.getCategory().getId()).isEqualTo(5L));
+	}
+
+	private static Budget stored() {
+		Category food = new Category();
+		food.setId(5L);
+		food.setName("Food");
+		Budget budget = new Budget();
+		budget.setId(7L);
+		budget.setUserId(UUID.randomUUID());
+		budget.setName("Home");
+		budget.setPeriod(BudgetPeriod.MONTHLY);
+		budget.setActive(false);
+		budget.setVersion(4);
+		BudgetCategory budgetCategory = new BudgetCategory();
+		budgetCategory.setBudget(budget);
+		budgetCategory.setCategory(food);
+		budgetCategory.setAmount(BigDecimal.ONE);
+		budget.getCategories().add(budgetCategory);
+		return budget;
+	}
+}

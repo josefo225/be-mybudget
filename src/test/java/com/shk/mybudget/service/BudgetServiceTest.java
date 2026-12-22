@@ -1,0 +1,401 @@
+package com.shk.mybudget.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+
+import com.shk.mybudget.config.CurrentUser;
+import com.shk.mybudget.dto.request.BudgetActiveRequest;
+import com.shk.mybudget.dto.request.BudgetCategoryRequest;
+import com.shk.mybudget.dto.request.BudgetCreateRequest;
+import com.shk.mybudget.dto.request.BudgetUpdateRequest;
+import com.shk.mybudget.dto.response.BudgetCategoryProgressResponse;
+import com.shk.mybudget.dto.response.BudgetCategoryResponse;
+import com.shk.mybudget.dto.response.BudgetProgressResponse;
+import com.shk.mybudget.dto.response.BudgetResponse;
+import com.shk.mybudget.dto.response.BudgetStatus;
+import com.shk.mybudget.dto.response.CategorySummaryResponse;
+import com.shk.mybudget.entity.Budget;
+import com.shk.mybudget.entity.BudgetCategory;
+import com.shk.mybudget.entity.BudgetPeriod;
+import com.shk.mybudget.entity.Category;
+import com.shk.mybudget.exception.BusinessRuleException;
+import com.shk.mybudget.exception.ResourceNotFoundException;
+import com.shk.mybudget.mapper.BudgetMapper;
+import com.shk.mybudget.repository.BudgetRepository;
+import com.shk.mybudget.repository.CategoryRepository;
+import com.shk.mybudget.repository.CategorySpending;
+
+/** The tree of every test: Food (1) > Out (2) > Tips (3); Food (1) > Groceries (4); Car (5). */
+@ExtendWith(MockitoExtension.class)
+class BudgetServiceTest {
+
+	private static final UUID USER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+	private static final Pageable PAGEABLE = PageRequest.of(0, 20);
+	private static final LocalDate START = LocalDate.of(2026, 12, 1);
+	private static final LocalDate END = LocalDate.of(2026, 12, 31);
+
+	private final Category food = category(1L, "Food", null);
+	private final Category out = category(2L, "Out", food);
+	private final Category tips = category(3L, "Tips", out);
+	private final Category groceries = category(4L, "Groceries", food);
+	private final Category car = category(5L, "Car", null);
+
+	@Mock
+	private BudgetRepository budgetRepository;
+	@Mock
+	private CategoryRepository categoryRepository;
+	@Mock
+	private BudgetMapper budgetMapper;
+	@Mock
+	private ConfigurationService configurationService;
+	@Mock
+	private CurrentUser currentUser;
+
+	@InjectMocks
+	private BudgetService service;
+
+	@BeforeEach
+	void setUp() {
+		// Not every test reaches these. The mapper only gathers what the service gives it.
+		lenient().when(currentUser.id()).thenReturn(USER_ID);
+		lenient().when(configurationService.decimals()).thenReturn(new Decimals(2, 6));
+		lenient().when(categoryRepository.findByUserId(USER_ID))
+				.thenReturn(List.of(food, out, tips, groceries, car));
+		lenient().when(budgetRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+		lenient().when(budgetRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
+		lenient().when(budgetMapper.toCategoryResponse(any(), any())).thenAnswer(
+				call -> new BudgetCategoryResponse(summary(call.getArgument(0)), call.getArgument(1)));
+		lenient().when(budgetMapper.toResponse(any(), any(), any())).thenAnswer(call -> new BudgetResponse(1L, "Home",
+				BudgetPeriod.MONTHLY, true, 0, call.getArgument(1), call.getArgument(2)));
+		lenient().when(budgetMapper.toCategoryProgress(any(), any(), any(), any(), any()))
+				.thenAnswer(call -> new BudgetCategoryProgressResponse(summary(call.getArgument(0)),
+						call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4)));
+		lenient().when(budgetMapper.toProgress(any(), any(), any(), any(), any(), any(), any(), any()))
+				.thenAnswer(call -> new BudgetProgressResponse(1L, "Home", BudgetPeriod.MONTHLY, call.getArgument(1),
+						call.getArgument(2), call.getArgument(3), call.getArgument(4), call.getArgument(5),
+						call.getArgument(6), call.getArgument(7)));
+	}
+
+	@Test
+	void listRoundsAmountsAndTheExactTotalAndSortsCategoriesByName() {
+		Budget budget = budget(Map.of(food, "10.0050", car, "20.0040"));
+		when(budgetRepository.search(USER_ID, false, "ho", PAGEABLE)).thenReturn(new PageImpl<>(List.of(budget)));
+
+		BudgetResponse response = service.list(false, " ho ", PAGEABLE).getContent().getFirst();
+
+		assertThat(response.total()).isEqualTo(new BigDecimal("30.01"));
+		assertThat(response.categories()).extracting(row -> row.category().name(), BudgetCategoryResponse::amount)
+				.containsExactly(tuple("Car", new BigDecimal("20.00")), tuple("Food", new BigDecimal("10.01")));
+	}
+
+	@Test
+	void listWithBlankNameDoesNotFilterByName() {
+		when(budgetRepository.search(USER_ID, null, null, PAGEABLE)).thenReturn(Page.empty());
+
+		assertThat(service.list(null, "  ", PAGEABLE).getContent()).isEmpty();
+	}
+
+	@Test
+	void getReturnsExactAmounts() {
+		stored(budget(Map.of(food, "10.0050")));
+
+		BudgetResponse response = service.get(1L);
+
+		assertThat(response.categories().getFirst().amount()).isEqualTo(new BigDecimal("10.0050"));
+		assertThat(response.total()).isEqualTo(new BigDecimal("10.01"));
+	}
+
+	@Test
+	void unknownOrOtherUsersBudgetThrowsNotFound() {
+		when(budgetRepository.findByIdAndUserId(9L, USER_ID)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.get(9L)).isInstanceOf(ResourceNotFoundException.class);
+		assertThatThrownBy(() -> service.progress(9L, START, false)).isInstanceOf(ResourceNotFoundException.class);
+		verify(budgetRepository, never()).findSpending(any(), any(), any(), anyBoolean());
+	}
+
+	@Test
+	void progressAddsDescendantsAndLeavesOutOtherCategories() {
+		stored(budget(Map.of(food, "100.0000")));
+		spending(Map.of(1L, "10", 3L, "20.005", 4L, "30", 5L, "999"));
+
+		BudgetProgressResponse progress = service.progress(1L, START, false);
+
+		assertThat(progress.categories()).containsExactly(new BudgetCategoryProgressResponse(
+				new CategorySummaryResponse(1L, "Food"), new BigDecimal("100.00"), new BigDecimal("60.01"),
+				new BigDecimal("40.00"), BudgetStatus.UNDER));
+		assertThat(progress.spent()).isEqualTo(new BigDecimal("60.01"));
+		assertThat(progress.startDate()).isEqualTo(START);
+		assertThat(progress.endDate()).isEqualTo(END);
+	}
+
+	@Test
+	void progressTotalsAddEveryCategoryAndOneWithoutSpendingIsZero() {
+		stored(budget(Map.of(food, "100.0000", car, "50.0000")));
+		spending(Map.of(4L, "160"));
+
+		BudgetProgressResponse progress = service.progress(1L, START, false);
+
+		assertThat(progress.categories())
+				.extracting(row -> row.category().name(), BudgetCategoryProgressResponse::spent,
+						BudgetCategoryProgressResponse::status)
+				.containsExactly(tuple("Car", new BigDecimal("0.00"), BudgetStatus.UNDER),
+						tuple("Food", new BigDecimal("160.00"), BudgetStatus.OVER));
+		assertThat(progress.planned()).isEqualTo(new BigDecimal("150.00"));
+		assertThat(progress.spent()).isEqualTo(new BigDecimal("160.00"));
+		assertThat(progress.remaining()).isEqualTo(new BigDecimal("-10.00"));
+		assertThat(progress.status()).isEqualTo(BudgetStatus.OVER);
+	}
+
+	/** Possible when Out was moved under Food after the budget was saved. */
+	@Test
+	void progressCountsSpendingOnceInTheNearestBudgetedCategory() {
+		stored(budget(Map.of(food, "100.0000", out, "50.0000")));
+		spending(Map.of(3L, "20", 4L, "30"));
+
+		BudgetProgressResponse progress = service.progress(1L, START, false);
+
+		assertThat(progress.categories())
+				.extracting(row -> row.category().name(), BudgetCategoryProgressResponse::spent)
+				.containsExactly(tuple("Food", new BigDecimal("30.00")), tuple("Out", new BigDecimal("20.00")));
+		assertThat(progress.spent()).isEqualTo(new BigDecimal("50.00"));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "99.9999, UNDER", "100.00004, AT", "99.99995, AT", "100.0001, OVER", "-5, UNDER" })
+	void statusComparesWithFourDecimals(String spent, BudgetStatus expected) {
+		stored(budget(Map.of(food, "100.0000")));
+		spending(Map.of(1L, spent));
+
+		assertThat(service.progress(1L, START, false).status()).isEqualTo(expected);
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"WEEKLY, 2026-12-28, 2027-01-03",
+			"MONTHLY, 2026-01-15, 2026-02-14",
+			"MONTHLY, 2026-01-31, 2026-02-27",
+			"YEARLY, 2026-03-01, 2027-02-28" })
+	void progressEndsTheDayBeforeTheNextPeriod(BudgetPeriod period, LocalDate start, LocalDate end) {
+		Budget budget = budget(Map.of(food, "100.0000"));
+		budget.setPeriod(period);
+		stored(budget);
+
+		assertThat(service.progress(1L, start, true).endDate()).isEqualTo(end);
+		verify(budgetRepository).findSpending(USER_ID, start, end, true);
+	}
+
+	@Test
+	void createSetsUserActiveAndCategories() {
+		BudgetCreateRequest request = createRequest(item(4L, "10.5"), item(5L, "20"));
+		Budget budget = new Budget();
+		budget.setActive(false);
+		when(budgetMapper.toEntity(request)).thenReturn(budget);
+
+		BudgetResponse response = service.create(request);
+
+		assertThat(budget.getUserId()).isEqualTo(USER_ID);
+		assertThat(budget.isActive()).isTrue();
+		assertThat(budget.getCategories())
+				.extracting(BudgetCategory::getBudget, BudgetCategory::getCategory, BudgetCategory::getAmount)
+				.containsExactly(tuple(budget, groceries, new BigDecimal("10.5000")),
+						tuple(budget, car, new BigDecimal("20.0000")));
+		assertThat(response.total()).isEqualTo(new BigDecimal("30.50"));
+	}
+
+	@Test
+	void createWithoutBaseCurrencyThrows() {
+		when(configurationService.baseCurrency())
+				.thenThrow(new BusinessRuleException("configuration.baseCurrencyMissing", "Missing", Map.of()));
+
+		assertRule("configuration.baseCurrencyMissing", Map.of(), () -> service.create(createRequest(item(1L, "1"))));
+		verify(budgetRepository, never()).save(any());
+	}
+
+	@Test
+	void createWithTakenNameThrows() {
+		when(budgetRepository.existsByUserIdAndName(USER_ID, "Home")).thenReturn(true);
+
+		assertRule("budget.nameTaken", Map.of("name", "Home"), () -> service.create(createRequest(item(1L, "1"))));
+		verify(budgetRepository, never()).save(any());
+	}
+
+	@Test
+	void createWithInvalidCategoriesThrows() {
+		car.setActive(false);
+
+		assertCreateFails("category.unknown", Map.of("categoryId", 9L), item(9L, "1"));
+		assertCreateFails("category.inactive", Map.of("categoryId", 5L), item(5L, "1"));
+		assertCreateFails("budget.categoryRepeated", Map.of("categoryId", 1L), item(1L, "1"), item(1L, "2"));
+		assertCreateFails("budget.categoryOverlap", Map.of("categoryId", 2L, "ancestorId", 1L), item(1L, "1"),
+				item(2L, "1"));
+		// At any level, in any order.
+		assertCreateFails("budget.categoryOverlap", Map.of("categoryId", 3L, "ancestorId", 1L), item(3L, "1"),
+				item(1L, "1"));
+		verify(budgetRepository, never()).save(any());
+	}
+
+	@Test
+	void createAllowsSiblings() {
+		BudgetCreateRequest request = createRequest(item(2L, "1"), item(4L, "1"));
+		when(budgetMapper.toEntity(request)).thenReturn(new Budget());
+
+		assertThat(service.create(request).categories()).hasSize(2);
+	}
+
+	@Test
+	void updateReplacesCategoriesKeepingTheRowsThatStay() {
+		Budget budget = budget(Map.of(food, "100.0000", car, "50.0000"));
+		BudgetCategory foodRow = budget.getCategories().stream().filter(row -> row.getCategory() == food).findFirst()
+				.orElseThrow();
+		stored(budget);
+		// Closed after it was added: it can stay.
+		food.setActive(false);
+		Category trips = category(6L, "Trips", null);
+		when(categoryRepository.findByUserId(USER_ID)).thenReturn(List.of(food, car, trips));
+		BudgetUpdateRequest request = updateRequest(0L, item(1L, "80"), item(6L, "5"));
+
+		service.update(1L, request);
+
+		assertThat(budget.getCategories()).extracting(BudgetCategory::getCategory, BudgetCategory::getAmount)
+				.containsExactly(tuple(food, new BigDecimal("80.0000")), tuple(trips, new BigDecimal("5.0000")));
+		assertThat(budget.getCategories().getFirst()).isSameAs(foodRow);
+		// The budget's own row changes too, so its version does.
+		assertThat(budget.getUpdatedAt()).isNotNull();
+		verify(budgetMapper).update(request, budget);
+		verify(budgetRepository).saveAndFlush(budget);
+	}
+
+	@Test
+	void updateWithTakenNameOrOverlapSavesNothing() {
+		stored(budget(Map.of(food, "100.0000")));
+		when(budgetRepository.existsByUserIdAndNameAndIdNot(USER_ID, "Home", 1L)).thenReturn(true, false);
+
+		assertRule("budget.nameTaken", Map.of("name", "Home"),
+				() -> service.update(1L, updateRequest(0L, item(1L, "1"))));
+		assertRule("budget.categoryOverlap", Map.of("categoryId", 4L, "ancestorId", 1L),
+				() -> service.update(1L, updateRequest(0L, item(1L, "1"), item(4L, "1"))));
+		verify(budgetRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void staleVersionThrowsConflictAndSavesNothing() {
+		stored(budget(Map.of(food, "100.0000")));
+
+		assertThatThrownBy(() -> service.update(1L, updateRequest(3L, item(1L, "1"))))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		assertThatThrownBy(() -> service.changeActive(1L, new BudgetActiveRequest(false, 3L)))
+				.isInstanceOf(ObjectOptimisticLockingFailureException.class);
+		verify(budgetRepository, never()).saveAndFlush(any());
+	}
+
+	@Test
+	void changeActiveClosesAndReopens() {
+		Budget budget = budget(Map.of(food, "100.0000"));
+		stored(budget);
+
+		service.changeActive(1L, new BudgetActiveRequest(false, 0L));
+		assertThat(budget.isActive()).isFalse();
+
+		service.changeActive(1L, new BudgetActiveRequest(true, 0L));
+		assertThat(budget.isActive()).isTrue();
+	}
+
+	private void stored(Budget budget) {
+		when(budgetRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(budget));
+	}
+
+	private void spending(Map<Long, String> spentByCategoryId) {
+		List<CategorySpending> rows = spentByCategoryId.entrySet().stream().map(entry -> {
+			CategorySpending row = mock(CategorySpending.class);
+			lenient().when(row.getCategoryId()).thenReturn(entry.getKey());
+			lenient().when(row.getSpent()).thenReturn(new BigDecimal(entry.getValue()));
+			return row;
+		}).toList();
+		when(budgetRepository.findSpending(USER_ID, START, END, false)).thenReturn(rows);
+	}
+
+	private void assertCreateFails(String code, Map<String, Object> args, BudgetCategoryRequest... categories) {
+		BudgetCreateRequest request = createRequest(categories);
+		when(budgetMapper.toEntity(request)).thenReturn(new Budget());
+		assertRule(code, args, () -> service.create(request));
+	}
+
+	private static void assertRule(String code, Map<String, Object> args,
+			ThrowingCallable call) {
+		assertThatThrownBy(call).isInstanceOfSatisfying(BusinessRuleException.class, ex -> {
+			assertThat(ex.getCode()).isEqualTo(code);
+			assertThat(ex.getArgs()).isEqualTo(args);
+		});
+	}
+
+	private static BudgetCreateRequest createRequest(BudgetCategoryRequest... categories) {
+		return new BudgetCreateRequest("Home", BudgetPeriod.MONTHLY, List.of(categories));
+	}
+
+	private static BudgetUpdateRequest updateRequest(long version, BudgetCategoryRequest... categories) {
+		return new BudgetUpdateRequest("Home", BudgetPeriod.MONTHLY, List.of(categories), version);
+	}
+
+	private static BudgetCategoryRequest item(Long categoryId, String amount) {
+		return new BudgetCategoryRequest(categoryId, new BigDecimal(amount));
+	}
+
+	private static Budget budget(Map<Category, String> amounts) {
+		Budget budget = new Budget();
+		budget.setId(1L);
+		budget.setName("Home");
+		budget.setPeriod(BudgetPeriod.MONTHLY);
+		amounts.forEach((category, amount) -> {
+			BudgetCategory budgetCategory = new BudgetCategory();
+			budgetCategory.setBudget(budget);
+			budgetCategory.setCategory(category);
+			budgetCategory.setAmount(new BigDecimal(amount));
+			budget.getCategories().add(budgetCategory);
+		});
+		return budget;
+	}
+
+	private static CategorySummaryResponse summary(BudgetCategory budgetCategory) {
+		return new CategorySummaryResponse(budgetCategory.getCategory().getId(),
+				budgetCategory.getCategory().getName());
+	}
+
+	private static Category category(Long id, String name, Category parent) {
+		Category category = new Category();
+		category.setId(id);
+		category.setName(name);
+		category.setParent(parent);
+		return category;
+	}
+}
