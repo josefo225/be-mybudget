@@ -30,7 +30,8 @@
     { "key": "transactionId", "value": "1" },
     { "key": "toAccountId", "value": "2" },
     { "key": "transferId", "value": "1" },
-    { "key": "parentCategoryId", "value": "1" }
+    { "key": "parentCategoryId", "value": "1" },
+    { "key": "budgetId", "value": "1" }
   ],
   "item": [
     {
@@ -665,6 +666,232 @@
               ]
             },
             "description": "Deletes both transactions, permanently. 204."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Budgets",
+      "item": [
+        {
+          "name": "List budgets",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/budgets?active=true&name=home&page=0&size=20&sort=name,asc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets"
+              ],
+              "query": [
+                {
+                  "key": "active",
+                  "value": "true",
+                  "description": "Optional: true = open, false = closed, none = all",
+                  "disabled": true
+                },
+                {
+                  "key": "name",
+                  "value": "home",
+                  "description": "Optional: part of the name, ignoring case and accents",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "0",
+                  "description": "From 0",
+                  "disabled": true
+                },
+                {
+                  "key": "size",
+                  "value": "20",
+                  "description": "Default 20, max 100",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "name,asc",
+                  "description": "Default name",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get budget",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/budgets/{{budgetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets",
+                "{{budgetId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Budget progress",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/budgets/{{budgetId}}/progress?startDate=2026-12-01&includeProjected=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets",
+                "{{budgetId}}",
+                "progress"
+              ],
+              "query": [
+                {
+                  "key": "startDate",
+                  "value": "2026-12-01",
+                  "description": "Required: first day of the period"
+                },
+                {
+                  "key": "includeProjected",
+                  "value": "false",
+                  "description": "Default false; true adds PROJECTED transactions",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Planned, spent and remaining per category, and UNDER, AT or OVER, for the week, month or year that starts on startDate. In the base currency."
+          }
+        },
+        {
+          "name": "Create budget",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Home\",\n  \"period\": \"MONTHLY\",\n  \"categories\": [\n    {\n      \"categoryId\": 1,\n      \"amount\": \"500\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/budgets",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets"
+              ]
+            },
+            "description": "period: WEEKLY, MONTHLY, YEARLY. Amounts in the base currency. A category covers all its descendants: together with one of its ancestors returns 422 budget.categoryOverlap."
+          }
+        },
+        {
+          "name": "Update budget",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Home\",\n  \"period\": \"MONTHLY\",\n  \"categories\": [\n    {\n      \"categoryId\": 1,\n      \"amount\": \"550\"\n    }\n  ],\n  \"version\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/budgets/{{budgetId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets",
+                "{{budgetId}}"
+              ]
+            },
+            "description": "categories replaces the whole list. Send the version you loaded. A stale version returns 409."
+          }
+        },
+        {
+          "name": "Close budget",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": false,\n  \"version\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/budgets/{{budgetId}}/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets",
+                "{{budgetId}}",
+                "active"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reopen budget",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"active\": true,\n  \"version\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/budgets/{{budgetId}}/active",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "budgets",
+                "{{budgetId}}",
+                "active"
+              ]
+            }
           }
         }
       ]

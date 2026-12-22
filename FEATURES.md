@@ -103,13 +103,15 @@ The goal: plan and analyze money on top of the recorded transactions.
       no rate leaves its accounts out of the base total, marked incomplete. Also:
       `PUT /transfers/{id}` changes the date and description too (required, as when creating),
       on both sides.
-- [ ] **Budgets:** a user can have several budgets, each with a unique name, a period
-      (weekly, monthly, yearly) and a planned amount per category. To check a budget, the user
-      chooses a start date (not stored); the backend sums the transactions in that period by
-      category and shows each budget category as under, at or over budget (no alerts).
-      To decide: does a child category count toward its parent (categories have any depth,
-      so a rollup goes through every level below), which statuses count as
-      spent, and conversion to the budget's currency with each transaction's exchange rate.
+- [x] **Budgets:** a user can have several budgets, each with a unique name, a period
+      (weekly, monthly, yearly) and a planned amount per category, in the base currency
+      (`budget.currency_id` is removed). To check a budget, the user chooses a start date (not
+      stored); `GET /budgets/{id}/progress` sums that period's transactions and shows each
+      budget category as under, at or over budget (no alerts).
+      Decided: a category covers all its descendants, so a budget can't have a category together
+      with one of its ancestors; spent = outflows − inflows of `PENDING` and `RECONCILED`
+      transactions (`includeProjected=true` adds `PROJECTED`), each converted with its own
+      exchange rate.
 - [ ] **Recurring transactions:** rules that create `PROJECTED` transactions. The rule has no
       exchange rate: it is an input parameter when a transaction from the rule is saved.
       To decide: whether a rule can create transfers (e.g. a monthly card payment); today the

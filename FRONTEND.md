@@ -37,7 +37,7 @@ without planned (`PROJECTED`) transactions, in each account's own currency. The 
 **Not available yet** (don't build screens for these, and don't calculate them in the frontend):
 
 - A total across all accounts, or income and expense totals by period or category (Reports).
-- Budgets, recurring transactions and importing bank files.
+- Recurring transactions and importing bank files.
 - Changing the base currency.
 
 ## API basics
@@ -153,6 +153,10 @@ and its limits, to show next to the field:
 | `category.parentCycle` | 422 | `parentId` | A category can't be moved under itself or one of its descendants |
 | `category.nameTaken` | 422 | `name` | Another category at the same level already has this name (closed ones too) |
 | `category.maxDepth` | 422 | `maxDepth` | The category (with its descendants, when moving) would go deeper than `maxDepth` levels |
+| `budget.notFound` | 404 | `id` | Budget doesn't exist or belongs to another user |
+| `budget.nameTaken` | 422 | `name` | Another budget already has this name (closed ones too) |
+| `budget.categoryRepeated` | 422 | `categoryId` | The category is more than once in the budget |
+| `budget.categoryOverlap` | 422 | `categoryId`, `ancestorId` | The budget has a category together with one of its ancestors, which already covers it |
 | `configuration.unknown` | 422 | `name` | Unknown setting name |
 | `configuration.notFound` | 404 | `id` (the name) | The setting isn't set yet: create it with `POST` |
 | `configuration.alreadySet` | 422 | `name` | The setting is already set. Change it with `PUT`, except the base currency, which can't be changed |
@@ -170,9 +174,12 @@ Not-found codes always follow `<resource>.notFound` with `args.id`.
 |---|---|---|
 | `NotBlank` | — | Required text, can't be empty |
 | `NotNull` | — | Required value |
+| `NotEmpty` | — | The list needs at least one element |
 | `Size` | `min`, `max` | Text length between `min` and `max` |
 | `Positive` | — | Must be greater than 0 |
 | `Digits` | `integer`, `fraction` | At most `integer` digits before the decimal point and `fraction` after it |
+
+In a list, the field name has the position (from 0): `"categories[1].amount"`.
 
 **What is never translated:** user data (account, category and budget names, descriptions,
 bank names). Currency names can be shown in the user's language with
@@ -264,11 +271,15 @@ necessary and approved by the project owner.
     reopens only that category, and only if its parent is open. Warn the user before closing
     a category with children, and reload the tree afterwards.
   - Pickers (e.g. for a transaction) should use `GET /categories?active=true`.
-- **Budgets** (**not available yet**): a user can have several, each with a unique name, a period (`WEEKLY`,
-  `MONTHLY`, `YEARLY`) and a planned amount per category. The start date is **not stored**:
-  the user picks it when checking the budget, and the backend shows each category as under,
-  at or over budget. Deleting is a soft delete (`active = false`); the name of a deleted
-  budget stays taken.
+- **Budgets:** a user can have several, each with a unique name, a period (`WEEKLY`, `MONTHLY`,
+  `YEARLY`) and a planned amount per category, always in the **base currency**. The start date is
+  **not stored**: the user picks it when checking the budget, and the backend shows each category
+  as under, at or over budget. Budgets are closed with `active = false`, not deleted; a closed
+  budget keeps its name taken.
+  - **A category covers everything under it**, so a budget can't have a category together with one
+    of its ancestors or descendants. In the picker, once a category is chosen, disable its
+    ancestors and descendants (siblings are fine). Different budgets don't affect each other.
+  - When only the children are budgeted, what is recorded directly in the parent isn't in the budget.
 - **Recurring transactions** (**not available yet**): rules (`DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY`) that create
   `PROJECTED` transactions. The rule has no exchange rate: when a transaction from the rule
   is saved, the UI asks for it only if the account's currency differs from the base currency
@@ -449,6 +460,54 @@ The other endpoints return a single category (`CategoryResponse`), without `chil
 
 There is no delete: categories are closed. `name` max 120 characters, `description` max 255
 (blank is saved as `null`).
+
+### Budgets
+
+Response (`BudgetResponse`). Amounts are in the user's base currency; `total` is the sum of the
+planned amounts and `categories` come sorted by name:
+
+```json
+{ "id": 1, "name": "Home", "period": "MONTHLY", "active": true, "version": 0, "total": "650.0000",
+  "categories": [
+    { "category": { "id": 5, "name": "Food" }, "amount": "500.0000" },
+    { "category": { "id": 9, "name": "Transport" }, "amount": "150.0000" } ] }
+```
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/budgets` | — | Paged, sorted by `name` by default. Optional `active` and `name` filters. Amounts are rounded. |
+| `GET` | `/budgets/{id}` | — | Exact amounts: use it for the edit form. |
+| `POST` | `/budgets` | `{ name, period, categories: [{ categoryId, amount }] }` | `201`. At least one category; amounts greater than 0. |
+| `PUT` | `/budgets/{id}` | `{ name, period, categories, version }` | Send everything: `categories` **replaces** the whole list. |
+| `PATCH` | `/budgets/{id}/active` | `{ active, version }` | Closes (`false`) or reopens (`true`) the budget. |
+| `GET` | `/budgets/{id}/progress` | — | `startDate` (`YYYY-MM-DD`, required) and `includeProjected` (default **`false`**, unlike the account balance). |
+
+`GET /budgets/1/progress?startDate=2026-12-15`:
+
+```json
+{ "id": 1, "name": "Home", "period": "MONTHLY", "startDate": "2026-12-15", "endDate": "2027-01-14",
+  "planned": "650.0000", "spent": "560.0000", "remaining": "90.0000", "status": "UNDER",
+  "categories": [
+    { "category": { "id": 5, "name": "Food" }, "planned": "500.0000", "spent": "520.0000",
+      "remaining": "-20.0000", "status": "OVER" },
+    { "category": { "id": 9, "name": "Transport" }, "planned": "150.0000", "spent": "40.0000",
+      "remaining": "110.0000", "status": "UNDER" } ] }
+```
+
+- **Period:** one week, month or year from `startDate`; `endDate` is included. Suggest a start date
+  (e.g. the 1st of the month) and let the user change it.
+- **`spent`** is outflows − inflows, so a refund lowers it (it can be negative), each transaction
+  converted with its own exchange rate. Transfers and initial balances never count. The totals only
+  cover the budget's categories: other spending isn't included.
+- **`status`:** `UNDER`, `AT` or `OVER`. Use it as it comes, don't compare the amounts: they are
+  rounded to `amountDecimals`. `remaining` is negative when over budget.
+- **Closed categories:** a new one must be open, but one closed later stays in the budget and counts:
+  show it in the edit form even if it isn't in the picker.
+- **Moved categories:** moving a category under another one of the same budget is allowed; its
+  spending counts only once. The budget's next `PUT` answers `422 budget.categoryOverlap` until one
+  of them is removed.
+- `name` max 120 characters. `422` codes: `configuration.baseCurrencyMissing` (on create),
+  `category.unknown`, `category.inactive` and the `budget.*` codes.
 
 ### Configuration
 

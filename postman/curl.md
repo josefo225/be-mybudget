@@ -164,6 +164,37 @@ curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/trans
 curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8082/api/v1/transfers/1
 ```
 
+## Budgets
+
+Amounts are in the base currency. A category covers all its descendants, so a budget can't have a
+category together with one of its ancestors (`422 budget.categoryOverlap`).
+
+```bash
+# List budgets (all optional: active, name, page, size, sort)
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/budgets?active=true&name=home&page=0&size=20&sort=name,asc"
+
+# Get budget
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/budgets/1
+
+# Progress: the week, month or year from startDate (required); includeProjected is false by default
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/budgets/1/progress?startDate=2026-12-01&includeProjected=false"
+
+# Create budget (period: WEEKLY, MONTHLY, YEARLY; at least one category)
+curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/budgets \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "amount": "500"}]}'
+
+# Update budget (categories replaces the whole list; send the version you loaded)
+curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/budgets/1 \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "amount": "550"}], "version": 0}'
+
+# Close (false) or reopen (true)
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/budgets/1/active \
+  -H "Content-Type: application/json" \
+  -d '{"active": false, "version": 1}'
+```
+
 ## Configuration
 
 The user's settings. The base currency has no default: set it once (signup); it can't be
