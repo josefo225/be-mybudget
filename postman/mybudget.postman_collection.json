@@ -898,6 +898,52 @@
       ]
     },
     {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "Expenses by category",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&accountId={{accountId}}&includeProjected=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "expenses-by-category"
+              ],
+              "query": [
+                {
+                  "key": "dateFrom",
+                  "value": "2026-12-01",
+                  "description": "Required, included"
+                },
+                {
+                  "key": "dateTo",
+                  "value": "2026-12-31",
+                  "description": "Required, included"
+                },
+                {
+                  "key": "accountId",
+                  "value": "{{accountId}}",
+                  "description": "Optional: only this account, in its currency; none = all, in the base currency",
+                  "disabled": true
+                },
+                {
+                  "key": "includeProjected",
+                  "value": "false",
+                  "description": "Default false: true = also the PROJECTED ones",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "What was spent in each category (its subcategories included), as a tree, plus the total and the expenses without a category."
+          }
+        }
+      ]
+    },
+    {
       "name": "Recurring transactions",
       "item": [
         {

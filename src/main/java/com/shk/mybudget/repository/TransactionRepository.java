@@ -50,6 +50,34 @@ public interface TransactionRepository
 	List<Transaction> findToImport(@Param("accountId") Long accountId, @Param("dateFrom") LocalDate dateFrom,
 			@Param("dateTo") LocalDate dateTo);
 
+	/**
+	 * What the user spent (outflows - inflows) in each category between two dates, both included:
+	 * in the account's currency when there is one, otherwise in the base currency. Only the
+	 * transactions directly in the category: descendants have their own row. The row with a
+	 * {@code null} category has the transactions without one. Categories without any outflow
+	 * (e.g. a salary) are not returned; transfers and initial balances never count.
+	 *
+	 * @param accountId {@code null} = all the user's accounts
+	 */
+	@Query(value = """
+			SELECT t.category_id AS categoryId,
+			       SUM(CASE WHEN t.type = 'OUTFLOW' THEN t.amount ELSE -t.amount END
+			           * CASE WHEN CAST(:accountId AS BIGINT) IS NULL THEN t.exchange_rate ELSE 1 END) AS spent
+			FROM mybudget.transaction t
+			JOIN mybudget.account a ON a.id = t.account_id
+			WHERE a.user_id = :userId
+			  AND (CAST(:accountId AS BIGINT) IS NULL OR t.account_id = :accountId)
+			  AND t.date BETWEEN :dateFrom AND :dateTo
+			  AND t.transfer_transaction_id IS NULL
+			  AND t.status <> 'INITIAL'
+			  AND (:includeProjected OR t.status <> 'PROJECTED')
+			GROUP BY t.category_id
+			HAVING BOOL_OR(t.type = 'OUTFLOW')
+			""", nativeQuery = true)
+	List<CategorySpending> findExpenses(@Param("userId") UUID userId, @Param("accountId") Long accountId,
+			@Param("dateFrom") LocalDate dateFrom, @Param("dateTo") LocalDate dateTo,
+			@Param("includeProjected") boolean includeProjected);
+
 	@Override
 	@EntityGraph(attributePaths = { "account.currency", "category" })
 	Page<Transaction> findAll(Specification<Transaction> specification, Pageable pageable);

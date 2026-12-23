@@ -122,6 +122,15 @@ The goal: plan and analyze money on top of the recorded transactions.
       each row as already imported, probably recorded by the user (same amount, and the same bank
       reference or description or a near date) or new; then the user saves the rows they
       confirmed, which end `RECONCILED`. More banks get their own reader when there is a sample file.
+- [x] **Expenses by category:** a report of what was spent in each category between two dates:
+      `GET /reports/expenses-by-category?dateFrom=&dateTo=&accountId=&includeProjected=false`.
+      Decided: totals only (the transactions of a category come from `GET /transactions`); the
+      category tree, where every category at every level has its own total, which includes its
+      descendants, plus the overall total and a last "No category" row. `accountId` is optional:
+      with it, amounts are in the account's currency; without it, all accounts in the base
+      currency (each transaction's exchange rate). Spent = outflows − inflows, so refunds lower
+      it; categories with only inflows in those dates are left out. Transfers and `INITIAL`
+      transactions never count; `includeProjected=true` adds `PROJECTED`.
 - [ ] **Remembered texts:** the user saves that a text in the bank's description means a
       transaction (e.g. `UBER EATS` = "Uber Eats", category `Comida > Express`). The import uses it
       to fill in new rows and to match transactions, also `PROJECTED` ones with another amount
