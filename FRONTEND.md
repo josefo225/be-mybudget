@@ -281,7 +281,8 @@ necessary and approved by the project owner.
     a category with children, and reload the tree afterwards.
   - Pickers (e.g. for a transaction) should use `GET /categories?active=true`.
 - **Budgets:** a user can have several, each with a unique name, a period (`WEEKLY`, `MONTHLY`,
-  `YEARLY`) and a planned amount per category, always in the **base currency**. The start date is
+  `YEARLY`) and a planned amount per category, to receive (`INFLOW`, e.g. the salary) or to spend
+  (`OUTFLOW`), always in the **base currency**. The start date is
   **not stored**: the user picks it when checking the budget, and the backend shows each category
   as under, at or over budget. Budgets are closed with `active = false`, not deleted; a closed
   budget keeps its name taken.
@@ -471,22 +472,25 @@ There is no delete: categories are closed. `name` max 120 characters, `descripti
 
 ### Budgets
 
-Response (`BudgetResponse`). Amounts are in the user's base currency; `total` is the sum of the
-planned amounts and `categories` come sorted by name:
+Response (`BudgetResponse`). Amounts are in the user's base currency. Each category is money to
+receive (`type` `INFLOW`) or to spend (`OUTFLOW`); `totalInflow` and `totalOutflow` are the sums of the
+planned amounts, and `balance` is what should be left (in − out, it can be negative). `categories` come
+sorted by name: group them by `type`.
 
 ```json
-{ "id": 1, "name": "Home", "period": "MONTHLY", "active": true, "version": 0, "total": "650.0000",
+{ "id": 1, "name": "Home", "period": "MONTHLY", "active": true, "version": 0,
+  "totalInflow": "2000.0000", "totalOutflow": "500.0000", "balance": "1500.0000",
   "categories": [
-    { "category": { "id": 5, "name": "Food" }, "amount": "500.0000" },
-    { "category": { "id": 9, "name": "Transport" }, "amount": "150.0000" } ] }
+    { "category": { "id": 5, "name": "Food" }, "type": "OUTFLOW", "amount": "500.0000" },
+    { "category": { "id": 9, "name": "Salary" }, "type": "INFLOW", "amount": "2000.0000" } ] }
 ```
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | `GET` | `/budgets` | — | Paged, sorted by `name` by default. Optional `active` and `name` filters. Amounts are rounded. |
 | `GET` | `/budgets/{id}` | — | Exact amounts: use it for the edit form. |
-| `POST` | `/budgets` | `{ name, period, categories: [{ categoryId, amount }] }` | `201`. At least one category; amounts greater than 0. |
-| `PUT` | `/budgets/{id}` | `{ name, period, categories, version }` | Send everything: `categories` **replaces** the whole list. |
+| `POST` | `/budgets` | `{ name, period, categories: [{ categoryId, type, amount }] }` | `201`. At least one category, of any type; `type` is required; amounts greater than 0. |
+| `PUT` | `/budgets/{id}` | `{ name, period, categories, version }` | Send everything: `categories` **replaces** the whole list. A category's `type` can change. |
 | `PATCH` | `/budgets/{id}/active` | `{ active, version }` | Closes (`false`) or reopens (`true`) the budget. |
 | `GET` | `/budgets/{id}/progress` | — | `startDate` (`YYYY-MM-DD`, required) and `includeProjected` (default **`false`**, unlike the account balance). |
 
@@ -494,21 +498,28 @@ planned amounts and `categories` come sorted by name:
 
 ```json
 { "id": 1, "name": "Home", "period": "MONTHLY", "startDate": "2026-12-15", "endDate": "2027-01-14",
-  "planned": "650.0000", "spent": "560.0000", "remaining": "90.0000", "status": "UNDER",
+  "inflow": { "planned": "2000.0000", "actual": "2100.0000", "remaining": "-100.0000", "status": "OVER" },
+  "outflow": { "planned": "500.0000", "actual": "320.0000", "remaining": "180.0000", "status": "UNDER" },
+  "balance": { "planned": "1500.0000", "actual": "1780.0000" },
   "categories": [
-    { "category": { "id": 5, "name": "Food" }, "planned": "500.0000", "spent": "520.0000",
-      "remaining": "-20.0000", "status": "OVER" },
-    { "category": { "id": 9, "name": "Transport" }, "planned": "150.0000", "spent": "40.0000",
-      "remaining": "110.0000", "status": "UNDER" } ] }
+    { "category": { "id": 5, "name": "Food" }, "type": "OUTFLOW", "planned": "500.0000",
+      "actual": "320.0000", "remaining": "180.0000", "status": "UNDER" },
+    { "category": { "id": 9, "name": "Salary" }, "type": "INFLOW", "planned": "2000.0000",
+      "actual": "2100.0000", "remaining": "-100.0000", "status": "OVER" } ] }
 ```
 
 - **Period:** one week, month or year from `startDate`; `endDate` is included. Suggest a start date
   (e.g. the 1st of the month) and let the user change it.
-- **`spent`** is outflows − inflows, so a refund lowers it (it can be negative), each transaction
-  converted with its own exchange rate. Transfers and initial balances never count. The totals only
-  cover the budget's categories: other spending isn't included.
-- **`status`:** `UNDER`, `AT` or `OVER`. Use it as it comes, don't compare the amounts: they are
-  rounded to `amountDecimals`. `remaining` is negative when over budget.
+- **`actual`** is what was spent (`OUTFLOW`: outflows − inflows, so a refund lowers it) or received
+  (`INFLOW`: inflows − outflows); it can be negative. Each transaction is converted with its own
+  exchange rate. Transfers and initial balances never count. The totals only cover the budget's
+  categories: other transactions aren't included.
+- **Totals:** `inflow` and `outflow` are separate, and each one is `null` when the budget has no
+  categories of that type (don't show it). `balance` is what should be left and what is left (in − out);
+  hide it when one of them is `null`.
+- **`status`:** `UNDER`, `AT` or `OVER` the planned amount. **`OVER` is bad for an `OUTFLOW` and good for
+  an `INFLOW`**: choose the color by `type`. Use it as it comes, don't compare the amounts: they are
+  rounded to `amountDecimals`. `remaining` is negative when over the planned amount.
 - **Closed categories:** a new one must be open, but one closed later stays in the budget and counts:
   show it in the edit form even if it isn't in the picker.
 - **Moved categories:** moving a category under another one of the same budget is allowed; its

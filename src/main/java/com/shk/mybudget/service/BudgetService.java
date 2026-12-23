@@ -26,15 +26,18 @@ import com.shk.mybudget.dto.request.BudgetActiveRequest;
 import com.shk.mybudget.dto.request.BudgetCategoryRequest;
 import com.shk.mybudget.dto.request.BudgetCreateRequest;
 import com.shk.mybudget.dto.request.BudgetUpdateRequest;
+import com.shk.mybudget.dto.response.BudgetBalanceResponse;
 import com.shk.mybudget.dto.response.BudgetCategoryProgressResponse;
 import com.shk.mybudget.dto.response.BudgetCategoryResponse;
 import com.shk.mybudget.dto.response.BudgetProgressResponse;
 import com.shk.mybudget.dto.response.BudgetResponse;
 import com.shk.mybudget.dto.response.BudgetStatus;
+import com.shk.mybudget.dto.response.BudgetTotalResponse;
 import com.shk.mybudget.entity.Budget;
 import com.shk.mybudget.entity.BudgetCategory;
 import com.shk.mybudget.entity.BudgetPeriod;
 import com.shk.mybudget.entity.Category;
+import com.shk.mybudget.entity.TransactionType;
 import com.shk.mybudget.exception.BusinessRuleException;
 import com.shk.mybudget.exception.ResourceNotFoundException;
 import com.shk.mybudget.mapper.BudgetMapper;
@@ -43,7 +46,8 @@ import com.shk.mybudget.repository.CategoryRepository;
 import com.shk.mybudget.repository.CategorySpending;
 
 /**
- * The current user's budgets, in their base currency. Rules:
+ * The current user's budgets, in their base currency: money to receive ({@code INFLOW}) and to spend
+ * ({@code OUTFLOW}) in each category. Rules:
  * <ul>
  * <li>names are unique, closed budgets included;</li>
  * <li>a budgeted category covers all its descendants, so a budget can't have a category together
@@ -95,8 +99,8 @@ public class BudgetService {
 	}
 
 	/**
-	 * Compares the budget to what was spent in one period: a week, month or year from
-	 * {@code startDate}. A refund (inflow) lowers what was spent.
+	 * Compares the budget to what was received and spent in one period: a week, month or year from
+	 * {@code startDate}. A refund (inflow) lowers what was spent, and an outflow what was received.
 	 *
 	 * @param includeProjected {@code true} = also the planned ({@code PROJECTED}) transactions
 	 */
@@ -105,23 +109,24 @@ public class BudgetService {
 		LocalDate endDate = endDate(budget.getPeriod(), startDate);
 		Map<Long, BigDecimal> spentByCategory = spentByBudgetedCategory(budget,
 				budgetRepository.findSpending(currentUser.id(), startDate, endDate, includeProjected));
+		Function<BudgetCategory, BigDecimal> actual = budgetCategory -> actual(budgetCategory, spentByCategory);
 		Decimals decimals = configurationService.decimals();
 		List<BudgetCategoryProgressResponse> categories = budget.getCategories().stream()
 				.sorted(BY_CATEGORY_NAME)
 				.map(budgetCategory -> {
 					BigDecimal planned = budgetCategory.getAmount();
-					BigDecimal spent = spentByCategory.getOrDefault(budgetCategory.getCategory().getId(),
-							BigDecimal.ZERO);
+					BigDecimal done = actual.apply(budgetCategory);
 					return budgetMapper.toCategoryProgress(budgetCategory, decimals.roundAmount(planned),
-							decimals.roundAmount(spent), decimals.roundAmount(planned.subtract(spent)),
-							status(planned, spent));
+							decimals.roundAmount(done), decimals.roundAmount(planned.subtract(done)),
+							status(planned, done));
 				})
 				.toList();
-		BigDecimal planned = total(budget);
-		BigDecimal spent = spentByCategory.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-		return budgetMapper.toProgress(budget, startDate, endDate, decimals.roundAmount(planned),
-				decimals.roundAmount(spent), decimals.roundAmount(planned.subtract(spent)), status(planned, spent),
-				categories);
+		BudgetBalanceResponse balance = new BudgetBalanceResponse(
+				decimals.roundAmount(balance(budget, BudgetCategory::getAmount)),
+				decimals.roundAmount(balance(budget, actual)));
+		return budgetMapper.toProgress(budget, startDate, endDate,
+				totalProgress(budget, TransactionType.INFLOW, actual, decimals),
+				totalProgress(budget, TransactionType.OUTFLOW, actual, decimals), balance, categories);
 	}
 
 	@Transactional
@@ -200,6 +205,7 @@ public class BudgetService {
 				budgetCategory.setCategory(categories.get(request.categoryId()));
 				budget.getCategories().add(budgetCategory);
 			}
+			budgetCategory.setType(request.type());
 			// The column's scale (validation allows no more decimals), as when it is read back.
 			budgetCategory.setAmount(request.amount().setScale(Decimals.MAX_AMOUNT));
 		}
@@ -265,6 +271,24 @@ public class BudgetService {
 				.collect(Collectors.toMap(Category::getId, Function.identity()));
 	}
 
+	/** What was spent in the category or, for an {@code INFLOW}, received: the opposite sign. */
+	private static BigDecimal actual(BudgetCategory budgetCategory, Map<Long, BigDecimal> spentByCategory) {
+		BigDecimal spent = spentByCategory.getOrDefault(budgetCategory.getCategory().getId(), BigDecimal.ZERO);
+		return budgetCategory.getType() == TransactionType.INFLOW ? spent.negate() : spent;
+	}
+
+	/** {@code null} when the budget has no categories of this type. */
+	private static BudgetTotalResponse totalProgress(Budget budget, TransactionType type,
+			Function<BudgetCategory, BigDecimal> actual, Decimals decimals) {
+		if (budget.getCategories().stream().noneMatch(budgetCategory -> budgetCategory.getType() == type)) {
+			return null;
+		}
+		BigDecimal planned = total(budget, type, BudgetCategory::getAmount);
+		BigDecimal done = total(budget, type, actual);
+		return new BudgetTotalResponse(decimals.roundAmount(planned), decimals.roundAmount(done),
+				decimals.roundAmount(planned.subtract(done)), status(planned, done));
+	}
+
 	private static LocalDate endDate(BudgetPeriod period, LocalDate startDate) {
 		LocalDate next = switch (period) {
 			case WEEKLY -> startDate.plusWeeks(1);
@@ -278,8 +302,8 @@ public class BudgetService {
 	 * Converted amounts have more decimals than an amount can be planned with: without the
 	 * rounding, {@code AT} would almost never happen.
 	 */
-	private static BudgetStatus status(BigDecimal planned, BigDecimal spent) {
-		int comparison = spent.setScale(Decimals.MAX_AMOUNT, RoundingMode.HALF_UP).compareTo(planned);
+	private static BudgetStatus status(BigDecimal planned, BigDecimal actual) {
+		int comparison = actual.setScale(Decimals.MAX_AMOUNT, RoundingMode.HALF_UP).compareTo(planned);
 		if (comparison == 0) {
 			return BudgetStatus.AT;
 		}
@@ -302,11 +326,23 @@ public class BudgetService {
 				.map(budgetCategory -> budgetMapper.toCategoryResponse(budgetCategory,
 						amount.apply(budgetCategory.getAmount())))
 				.toList();
-		return budgetMapper.toResponse(budget, decimals.roundAmount(total(budget)), categories);
+		return budgetMapper.toResponse(budget,
+				decimals.roundAmount(total(budget, TransactionType.INFLOW, BudgetCategory::getAmount)),
+				decimals.roundAmount(total(budget, TransactionType.OUTFLOW, BudgetCategory::getAmount)),
+				decimals.roundAmount(balance(budget, BudgetCategory::getAmount)), categories);
 	}
 
-	private static BigDecimal total(Budget budget) {
-		return budget.getCategories().stream().map(BudgetCategory::getAmount)
+	/** The sum of {@code amount} (planned or actual) in the categories of one type. */
+	private static BigDecimal total(Budget budget, TransactionType type,
+			Function<BudgetCategory, BigDecimal> amount) {
+		return budget.getCategories().stream()
+				.filter(budgetCategory -> budgetCategory.getType() == type)
+				.map(amount)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	/** What is left: money in - money out. */
+	private static BigDecimal balance(Budget budget, Function<BudgetCategory, BigDecimal> amount) {
+		return total(budget, TransactionType.INFLOW, amount).subtract(total(budget, TransactionType.OUTFLOW, amount));
 	}
 }

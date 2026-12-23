@@ -10,11 +10,13 @@ import org.mapstruct.MappingTarget;
 
 import com.shk.mybudget.dto.request.BudgetCreateRequest;
 import com.shk.mybudget.dto.request.BudgetUpdateRequest;
+import com.shk.mybudget.dto.response.BudgetBalanceResponse;
 import com.shk.mybudget.dto.response.BudgetCategoryProgressResponse;
 import com.shk.mybudget.dto.response.BudgetCategoryResponse;
 import com.shk.mybudget.dto.response.BudgetProgressResponse;
 import com.shk.mybudget.dto.response.BudgetResponse;
 import com.shk.mybudget.dto.response.BudgetStatus;
+import com.shk.mybudget.dto.response.BudgetTotalResponse;
 import com.shk.mybudget.entity.Budget;
 import com.shk.mybudget.entity.BudgetCategory;
 
@@ -23,18 +25,22 @@ import com.shk.mybudget.entity.BudgetCategory;
 public interface BudgetMapper {
 
 	@Mapping(target = "categories", source = "categories")
-	BudgetResponse toResponse(Budget budget, BigDecimal total, List<BudgetCategoryResponse> categories);
+	BudgetResponse toResponse(Budget budget, BigDecimal totalInflow, BigDecimal totalOutflow, BigDecimal balance,
+			List<BudgetCategoryResponse> categories);
 
 	@Mapping(target = "amount", source = "amount")
 	BudgetCategoryResponse toCategoryResponse(BudgetCategory budgetCategory, BigDecimal amount);
 
+	@Mapping(target = "inflow", source = "inflow")
+	@Mapping(target = "outflow", source = "outflow")
+	@Mapping(target = "balance", source = "balance")
 	@Mapping(target = "categories", source = "categories")
-	BudgetProgressResponse toProgress(Budget budget, LocalDate startDate, LocalDate endDate, BigDecimal planned,
-			BigDecimal spent, BigDecimal remaining, BudgetStatus status,
+	BudgetProgressResponse toProgress(Budget budget, LocalDate startDate, LocalDate endDate,
+			BudgetTotalResponse inflow, BudgetTotalResponse outflow, BudgetBalanceResponse balance,
 			List<BudgetCategoryProgressResponse> categories);
 
 	BudgetCategoryProgressResponse toCategoryProgress(BudgetCategory budgetCategory, BigDecimal planned,
-			BigDecimal spent, BigDecimal remaining, BudgetStatus status);
+			BigDecimal actual, BigDecimal remaining, BudgetStatus status);
 
 	/** User, categories and the managed fields are set by the service or JPA. */
 	@Mapping(target = "id", ignore = true)

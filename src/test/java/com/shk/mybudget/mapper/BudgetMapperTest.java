@@ -13,36 +13,40 @@ import org.mapstruct.factory.Mappers;
 import com.shk.mybudget.dto.request.BudgetCategoryRequest;
 import com.shk.mybudget.dto.request.BudgetCreateRequest;
 import com.shk.mybudget.dto.request.BudgetUpdateRequest;
+import com.shk.mybudget.dto.response.BudgetBalanceResponse;
 import com.shk.mybudget.dto.response.BudgetCategoryProgressResponse;
 import com.shk.mybudget.dto.response.BudgetCategoryResponse;
 import com.shk.mybudget.dto.response.BudgetProgressResponse;
 import com.shk.mybudget.dto.response.BudgetResponse;
 import com.shk.mybudget.dto.response.BudgetStatus;
+import com.shk.mybudget.dto.response.BudgetTotalResponse;
 import com.shk.mybudget.dto.response.CategorySummaryResponse;
 import com.shk.mybudget.entity.Budget;
 import com.shk.mybudget.entity.BudgetCategory;
 import com.shk.mybudget.entity.BudgetPeriod;
 import com.shk.mybudget.entity.Category;
+import com.shk.mybudget.entity.TransactionType;
 
 class BudgetMapperTest {
 
 	private static final CategorySummaryResponse FOOD = new CategorySummaryResponse(5L, "Food");
-	private static final List<BudgetCategoryRequest> REQUESTS = List.of(new BudgetCategoryRequest(9L, BigDecimal.TEN));
+	private static final List<BudgetCategoryRequest> REQUESTS = List.of(new BudgetCategoryRequest(9L, TransactionType.OUTFLOW, BigDecimal.TEN));
 
 	private final BudgetMapper mapper = Mappers.getMapper(BudgetMapper.class);
 
 	@Test
-	void toResponseMapsFieldsAndUsesTheGivenTotalAndCategories() {
-		List<BudgetCategoryResponse> categories = List.of(new BudgetCategoryResponse(FOOD, BigDecimal.TWO));
+	void toResponseMapsFieldsAndUsesTheGivenTotalsAndCategories() {
+		List<BudgetCategoryResponse> categories = List.of(new BudgetCategoryResponse(FOOD, TransactionType.INFLOW, BigDecimal.TWO));
 
-		assertThat(mapper.toResponse(stored(), BigDecimal.TEN, categories)).isEqualTo(
-				new BudgetResponse(7L, "Home", BudgetPeriod.MONTHLY, false, 4, BigDecimal.TEN, categories));
+		assertThat(mapper.toResponse(stored(), BigDecimal.TEN, BigDecimal.TWO, BigDecimal.ONE, categories)).isEqualTo(
+				new BudgetResponse(7L, "Home", BudgetPeriod.MONTHLY, false, 4, BigDecimal.TEN, BigDecimal.TWO,
+						BigDecimal.ONE, categories));
 	}
 
 	@Test
 	void toCategoryResponseUsesTheGivenAmount() {
 		assertThat(mapper.toCategoryResponse(stored().getCategories().getFirst(), BigDecimal.TWO))
-				.isEqualTo(new BudgetCategoryResponse(FOOD, BigDecimal.TWO));
+				.isEqualTo(new BudgetCategoryResponse(FOOD, TransactionType.INFLOW, BigDecimal.TWO));
 	}
 
 	@Test
@@ -53,12 +57,14 @@ class BudgetMapperTest {
 		BudgetCategoryProgressResponse category = mapper.toCategoryProgress(budget.getCategories().getFirst(),
 				BigDecimal.TEN, BigDecimal.TWO, new BigDecimal("8"), BudgetStatus.UNDER);
 
-		assertThat(category).isEqualTo(new BudgetCategoryProgressResponse(FOOD, BigDecimal.TEN, BigDecimal.TWO,
+		assertThat(category).isEqualTo(new BudgetCategoryProgressResponse(FOOD, TransactionType.INFLOW, BigDecimal.TEN, BigDecimal.TWO,
 				new BigDecimal("8"), BudgetStatus.UNDER));
-		assertThat(mapper.toProgress(budget, start, end, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO,
-				BudgetStatus.AT, List.of(category)))
-				.isEqualTo(new BudgetProgressResponse(7L, "Home", BudgetPeriod.MONTHLY, start, end, BigDecimal.TEN,
-						BigDecimal.TEN, BigDecimal.ZERO, BudgetStatus.AT, List.of(category)));
+		BudgetTotalResponse inflow = new BudgetTotalResponse(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO,
+				BudgetStatus.AT);
+		BudgetBalanceResponse balance = new BudgetBalanceResponse(BigDecimal.TEN, BigDecimal.TEN);
+		assertThat(mapper.toProgress(budget, start, end, inflow, null, balance, List.of(category)))
+				.isEqualTo(new BudgetProgressResponse(7L, "Home", BudgetPeriod.MONTHLY, start, end, inflow, null,
+						balance, List.of(category)));
 	}
 
 	@Test
@@ -103,6 +109,7 @@ class BudgetMapperTest {
 		BudgetCategory budgetCategory = new BudgetCategory();
 		budgetCategory.setBudget(budget);
 		budgetCategory.setCategory(food);
+		budgetCategory.setType(TransactionType.INFLOW);
 		budgetCategory.setAmount(BigDecimal.ONE);
 		budget.getCategories().add(budgetCategory);
 		return budget;

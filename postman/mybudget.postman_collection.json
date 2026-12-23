@@ -765,7 +765,7 @@
                 }
               ]
             },
-            "description": "Planned, spent and remaining per category, and UNDER, AT or OVER, for the week, month or year that starts on startDate. In the base currency."
+            "description": "Planned, actual (received or spent) and remaining per category and in total, and UNDER, AT or OVER, for the week, month or year that starts on startDate. In the base currency."
           }
         },
         {
@@ -780,7 +780,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Home\",\n  \"period\": \"MONTHLY\",\n  \"categories\": [\n    {\n      \"categoryId\": 1,\n      \"amount\": \"500\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Home\",\n  \"period\": \"MONTHLY\",\n  \"categories\": [\n    {\n      \"categoryId\": 1,\n      \"type\": \"OUTFLOW\",\n      \"amount\": \"500\"\n    },\n    {\n      \"categoryId\": 2,\n      \"type\": \"INFLOW\",\n      \"amount\": \"2000\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -796,7 +796,7 @@
                 "budgets"
               ]
             },
-            "description": "period: WEEKLY, MONTHLY, YEARLY. Amounts in the base currency. A category covers all its descendants: together with one of its ancestors returns 422 budget.categoryOverlap."
+            "description": "period: WEEKLY, MONTHLY, YEARLY. type: INFLOW = money to receive, OUTFLOW = money to spend. Amounts in the base currency. A category covers all its descendants: together with one of its ancestors returns 422 budget.categoryOverlap."
           }
         },
         {
@@ -811,7 +811,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Home\",\n  \"period\": \"MONTHLY\",\n  \"categories\": [\n    {\n      \"categoryId\": 1,\n      \"amount\": \"550\"\n    }\n  ],\n  \"version\": 0\n}",
+              "raw": "{\n  \"name\": \"Home\",\n  \"period\": \"MONTHLY\",\n  \"categories\": [\n    {\n      \"categoryId\": 1,\n      \"type\": \"OUTFLOW\",\n      \"amount\": \"550\"\n    }\n  ],\n  \"version\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
