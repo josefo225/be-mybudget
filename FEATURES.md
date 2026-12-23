@@ -130,7 +130,8 @@ The goal: plan and analyze money on top of the recorded transactions.
       with it, amounts are in the account's currency; without it, all accounts in the base
       currency (each transaction's exchange rate). Spent = outflows − inflows, so refunds lower
       it; categories with only inflows in those dates are left out. Transfers and `INITIAL`
-      transactions never count; `includeProjected=true` adds `PROJECTED`.
+      transactions never count; `includeProjected=true` adds `PROJECTED`. Closed accounts are left out
+      unless `includeInactive=true` or asked for with `accountId` (added with "Budget money in").
 - [x] **Budget money in:** a budget can also plan inflows (e.g. the salary), not only expenses, and
       its progress compares them with what was received.
       Decided: each budget category has a `type` (`INFLOW` or `OUTFLOW`, required) and is in the

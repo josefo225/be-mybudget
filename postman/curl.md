@@ -199,9 +199,11 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/bud
 ## Reports
 
 ```bash
-# Expenses by category (dateFrom and dateTo required; accountId optional: without it, all accounts in
-# the base currency; includeProjected is false by default)
+# Expenses by category (dateFrom and dateTo required; accountId optional: without it, all the open
+# accounts in the base currency, and includeInactive=true adds the closed ones; includeProjected is
+# false by default)
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&accountId=1&includeProjected=false"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&includeInactive=true"
 ```
 
 ## Recurring transactions

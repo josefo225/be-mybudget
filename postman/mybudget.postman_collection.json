@@ -905,7 +905,7 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&accountId={{accountId}}&includeProjected=false",
+              "raw": "{{baseUrl}}/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&accountId={{accountId}}&includeProjected=false&includeInactive=false",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -927,13 +927,19 @@
                 {
                   "key": "accountId",
                   "value": "{{accountId}}",
-                  "description": "Optional: only this account, in its currency; none = all, in the base currency",
+                  "description": "Optional: only this account, in its currency; none = all the open ones, in the base currency",
                   "disabled": true
                 },
                 {
                   "key": "includeProjected",
                   "value": "false",
                   "description": "Default false: true = also the PROJECTED ones",
+                  "disabled": true
+                },
+                {
+                  "key": "includeInactive",
+                  "value": "false",
+                  "description": "Default false: true = also the closed accounts (ignored with accountId)",
                   "disabled": true
                 }
               ]

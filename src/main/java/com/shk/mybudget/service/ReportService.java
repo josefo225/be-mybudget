@@ -60,9 +60,11 @@ public class ReportService {
 	 * @param accountId        optional: only this account, in its own currency; {@code null} = all
 	 *                         the accounts, in the base currency
 	 * @param includeProjected {@code true} = also the planned ({@code PROJECTED}) transactions
+	 * @param includeInactive  {@code true} = also the closed accounts; an account asked for by its id
+	 *                         always counts
 	 */
 	public ExpensesByCategoryResponse expensesByCategory(LocalDate dateFrom, LocalDate dateTo, Long accountId,
-			boolean includeProjected) {
+			boolean includeProjected, boolean includeInactive) {
 		Currency currency = currency(accountId);
 		Map<Long, Category> categories = categoryRepository.findByUserId(currentUser.id()).stream()
 				.collect(Collectors.toMap(Category::getId, Function.identity()));
@@ -70,7 +72,7 @@ public class ReportService {
 		BigDecimal uncategorized = null;
 		BigDecimal total = BigDecimal.ZERO;
 		for (CategorySpending row : transactionRepository.findExpenses(currentUser.id(), accountId, dateFrom, dateTo,
-				includeProjected)) {
+				includeProjected, includeInactive)) {
 			total = total.add(row.getSpent());
 			if (row.getCategoryId() == null) {
 				uncategorized = row.getSpent();

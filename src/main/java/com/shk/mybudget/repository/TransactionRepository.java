@@ -57,7 +57,8 @@ public interface TransactionRepository
 	 * {@code null} category has the transactions without one. Categories without any outflow
 	 * (e.g. a salary) are not returned; transfers and initial balances never count.
 	 *
-	 * @param accountId {@code null} = all the user's accounts
+	 * @param accountId       {@code null} = all the user's accounts
+	 * @param includeInactive {@code false} = without the closed accounts; ignored with {@code accountId}
 	 */
 	@Query(value = """
 			SELECT t.category_id AS categoryId,
@@ -67,6 +68,7 @@ public interface TransactionRepository
 			JOIN mybudget.account a ON a.id = t.account_id
 			WHERE a.user_id = :userId
 			  AND (CAST(:accountId AS BIGINT) IS NULL OR t.account_id = :accountId)
+			  AND (:includeInactive OR CAST(:accountId AS BIGINT) IS NOT NULL OR a.active)
 			  AND t.date BETWEEN :dateFrom AND :dateTo
 			  AND t.transfer_transaction_id IS NULL
 			  AND t.status <> 'INITIAL'
@@ -76,7 +78,8 @@ public interface TransactionRepository
 			""", nativeQuery = true)
 	List<CategorySpending> findExpenses(@Param("userId") UUID userId, @Param("accountId") Long accountId,
 			@Param("dateFrom") LocalDate dateFrom, @Param("dateTo") LocalDate dateTo,
-			@Param("includeProjected") boolean includeProjected);
+			@Param("includeProjected") boolean includeProjected,
+			@Param("includeInactive") boolean includeInactive);
 
 	@Override
 	@EntityGraph(attributePaths = { "account.currency", "category" })

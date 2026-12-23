@@ -166,8 +166,9 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   (a tree of the user's categories). Every category at every level has its own `spent` = outflows −
   inflows, its descendants included; the ones without any outflow (e.g. a salary) are left out, and
   expenses without a category go in `uncategorized`. With `accountId`, amounts are in the account's
-  currency (no rate); without it, all accounts in the base currency, with each transaction's
-  `exchangeRate`. Transfers and `INITIAL` never count; `includeProjected` defaults to `false`, as in
+  currency (no rate); without it, all the open accounts in the base currency, with each transaction's
+  `exchangeRate`. `includeInactive=true` adds the closed accounts; one asked for with `accountId`
+  always counts. Budgets always count closed accounts. Transfers and `INITIAL` never count; `includeProjected` defaults to `false`, as in
   budgets. Totals only: the transactions come from `GET /transactions`.
 - **Recurring transactions** (`RecurringTransactionService`): a rule for one account (fixed), never a
   transfer. No scheduler: the user saves each transaction

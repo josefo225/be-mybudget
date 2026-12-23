@@ -532,7 +532,7 @@ sorted by name: group them by `type`.
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| `GET` | `/reports/expenses-by-category` | — | `dateFrom` and `dateTo` (`YYYY-MM-DD`, required, both included), `accountId` (optional) and `includeProjected` (default **`false`**, as in budgets). Not paged. |
+| `GET` | `/reports/expenses-by-category` | — | `dateFrom` and `dateTo` (`YYYY-MM-DD`, required, both included), `accountId` (optional) `includeProjected` (default **`false`**, as in budgets) and `includeInactive` (default **`false`**: only open accounts). Not paged. |
 
 `GET /reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31`:
 
@@ -549,7 +549,10 @@ sorted by name: group them by `type`.
   add them up: a parent already contains its children, and can be more than their sum (what is
   recorded directly in it). Amounts are rounded to `amountDecimals` after adding.
 - **Account filter:** with `accountId` the amounts are in that account's currency; without it, they
-  cover all the accounts in the base currency. Always show the `currency` that comes in the response.
+  cover all the open accounts in the base currency. Always show the `currency` that comes in the response.
+- **Closed accounts** are left out unless `includeInactive=true` (offer it as "Include closed
+  accounts"). An account asked for with `accountId` always counts, also closed; the flag is ignored.
+  Budgets always count closed accounts, so the same category can show another amount there.
 - **`spent`** is outflows − inflows, so a refund lowers it (it can be negative). Transfers and
   initial balances never count.
 - **Left out:** categories without expenses in those dates, or with only inflows (e.g. a salary).
