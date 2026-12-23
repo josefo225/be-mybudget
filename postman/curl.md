@@ -166,8 +166,9 @@ curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8082/api/v1/tr
 
 ## Budgets
 
-Amounts are in the base currency. A category covers all its descendants, so a budget can't have a
-category together with one of its ancestors (`422 budget.categoryOverlap`).
+Each category is planned in its own currency; the totals are in the base currency. A category covers
+all its descendants, so a budget can't have a category together with one of its ancestors
+(`422 budget.categoryOverlap`).
 
 ```bash
 # List budgets (all optional: active, name, page, size, sort)
@@ -180,15 +181,16 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/budgets/1
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/budgets/1/progress?startDate=2026-12-01&includeProjected=false"
 
 # Create budget (period: WEEKLY, MONTHLY, YEARLY; at least one category;
-# type: INFLOW = money to receive, OUTFLOW = money to spend)
+# type: INFLOW = money to receive, OUTFLOW = money to spend;
+# exchangeRate only for another currency than the base one)
 curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/budgets \
   -H "Content-Type: application/json" \
-  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "type": "OUTFLOW", "amount": "500"}, {"categoryId": 2, "type": "INFLOW", "amount": "2000"}]}'
+  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "type": "OUTFLOW", "currencyCode": "USD", "amount": "40", "exchangeRate": "510"}, {"categoryId": 2, "type": "INFLOW", "currencyCode": "CRC", "amount": "900000"}]}'
 
 # Update budget (categories replaces the whole list; send the version you loaded)
 curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/budgets/1 \
   -H "Content-Type: application/json" \
-  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "type": "OUTFLOW", "amount": "550"}], "version": 0}'
+  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "type": "OUTFLOW", "currencyCode": "USD", "amount": "45", "exchangeRate": "510"}], "version": 0}'
 
 # Close (false) or reopen (true)
 curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/budgets/1/active \

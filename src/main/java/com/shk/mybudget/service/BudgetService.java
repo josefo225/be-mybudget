@@ -2,11 +2,14 @@ package com.shk.mybudget.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.Collator;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -37,6 +40,7 @@ import com.shk.mybudget.entity.Budget;
 import com.shk.mybudget.entity.BudgetCategory;
 import com.shk.mybudget.entity.BudgetPeriod;
 import com.shk.mybudget.entity.Category;
+import com.shk.mybudget.entity.Currency;
 import com.shk.mybudget.entity.TransactionType;
 import com.shk.mybudget.exception.BusinessRuleException;
 import com.shk.mybudget.exception.ResourceNotFoundException;
@@ -44,10 +48,12 @@ import com.shk.mybudget.mapper.BudgetMapper;
 import com.shk.mybudget.repository.BudgetRepository;
 import com.shk.mybudget.repository.CategoryRepository;
 import com.shk.mybudget.repository.CategorySpending;
+import com.shk.mybudget.repository.CurrencyRepository;
 
 /**
- * The current user's budgets, in their base currency: money to receive ({@code INFLOW}) and to spend
- * ({@code OUTFLOW}) in each category. Rules:
+ * The current user's budgets: money to receive ({@code INFLOW}) and to spend ({@code OUTFLOW}) in each
+ * category. Each one is planned in its own currency, with an exchange rate the user writes; it is
+ * compared and added in the user's base currency. Rules:
  * <ul>
  * <li>names are unique, closed budgets included;</li>
  * <li>a budgeted category covers all its descendants, so a budget can't have a category together
@@ -63,21 +69,22 @@ public class BudgetService {
 
 	private static final Logger log = LoggerFactory.getLogger(BudgetService.class);
 
-	private static final Comparator<BudgetCategory> BY_CATEGORY_NAME = Comparator
-			.comparing((BudgetCategory budgetCategory) -> budgetCategory.getCategory().getName(),
-					String.CASE_INSENSITIVE_ORDER)
-			.thenComparing(budgetCategory -> budgetCategory.getCategory().getId());
+	/** Alphabetical, with accents where people expect them ({@code Á} with the {@code A}). */
+	private static final Collator NAME_ORDER = Collator.getInstance(Locale.ROOT);
 
 	private final BudgetRepository budgetRepository;
 	private final CategoryRepository categoryRepository;
+	private final CurrencyRepository currencyRepository;
 	private final BudgetMapper budgetMapper;
 	private final ConfigurationService configurationService;
 	private final CurrentUser currentUser;
 
 	public BudgetService(BudgetRepository budgetRepository, CategoryRepository categoryRepository,
-			BudgetMapper budgetMapper, ConfigurationService configurationService, CurrentUser currentUser) {
+			CurrencyRepository currencyRepository, BudgetMapper budgetMapper,
+			ConfigurationService configurationService, CurrentUser currentUser) {
 		this.budgetRepository = budgetRepository;
 		this.categoryRepository = categoryRepository;
+		this.currencyRepository = currencyRepository;
 		this.budgetMapper = budgetMapper;
 		this.configurationService = configurationService;
 		this.currentUser = currentUser;
@@ -90,8 +97,9 @@ public class BudgetService {
 	public Page<BudgetResponse> list(Boolean active, String name, Pageable pageable) {
 		String search = name == null || name.isBlank() ? null : name.strip();
 		Decimals decimals = configurationService.decimals();
+		Map<Long, Category> categories = loadCategories();
 		return budgetRepository.search(currentUser.id(), active, search, pageable)
-				.map(budget -> toResponse(budget, decimals::roundAmount, decimals));
+				.map(budget -> toResponse(budget, categories, decimals::roundAmount, decimals::roundRate, decimals));
 	}
 
 	public BudgetResponse get(Long id) {
@@ -107,22 +115,24 @@ public class BudgetService {
 	public BudgetProgressResponse progress(Long id, LocalDate startDate, boolean includeProjected) {
 		Budget budget = find(id);
 		LocalDate endDate = endDate(budget.getPeriod(), startDate);
-		Map<Long, BigDecimal> spentByCategory = spentByBudgetedCategory(budget,
+		Map<Long, Category> allCategories = loadCategories();
+		Map<Long, BigDecimal> spentByCategory = spentByBudgetedCategory(budget, allCategories,
 				budgetRepository.findSpending(currentUser.id(), startDate, endDate, includeProjected));
 		Function<BudgetCategory, BigDecimal> actual = budgetCategory -> actual(budgetCategory, spentByCategory);
 		Decimals decimals = configurationService.decimals();
 		List<BudgetCategoryProgressResponse> categories = budget.getCategories().stream()
-				.sorted(BY_CATEGORY_NAME)
+				.sorted(byFullName(allCategories))
 				.map(budgetCategory -> {
-					BigDecimal planned = budgetCategory.getAmount();
+					BigDecimal planned = planned(budgetCategory);
 					BigDecimal done = actual.apply(budgetCategory);
-					return budgetMapper.toCategoryProgress(budgetCategory, decimals.roundAmount(planned),
+					return budgetMapper.toCategoryProgress(budgetCategory, fullName(budgetCategory, allCategories),
+							decimals.roundAmount(budgetCategory.getAmount()), decimals.roundAmount(planned),
 							decimals.roundAmount(done), decimals.roundAmount(planned.subtract(done)),
 							status(planned, done));
 				})
 				.toList();
 		BudgetBalanceResponse balance = new BudgetBalanceResponse(
-				decimals.roundAmount(balance(budget, BudgetCategory::getAmount)),
+				decimals.roundAmount(balance(budget, BudgetService::planned)),
 				decimals.roundAmount(balance(budget, actual)));
 		return budgetMapper.toProgress(budget, startDate, endDate,
 				totalProgress(budget, TransactionType.INFLOW, actual, decimals),
@@ -131,15 +141,14 @@ public class BudgetService {
 
 	@Transactional
 	public BudgetResponse create(BudgetCreateRequest request) {
-		// The amounts are in the base currency, so it must be set.
-		configurationService.baseCurrency();
+		Currency baseCurrency = configurationService.baseCurrency();
 		if (budgetRepository.existsByUserIdAndName(currentUser.id(), request.name())) {
 			throw nameTaken(request.name());
 		}
 		Budget budget = budgetMapper.toEntity(request);
 		budget.setUserId(currentUser.id());
 		budget.setActive(true);
-		setCategories(budget, request.categories());
+		setCategories(budget, request.categories(), baseCurrency);
 		Budget saved = budgetRepository.save(budget);
 		log.info("Budget created: id={}", saved.getId());
 		return toResponse(saved);
@@ -152,7 +161,7 @@ public class BudgetService {
 		if (budgetRepository.existsByUserIdAndNameAndIdNot(currentUser.id(), request.name(), id)) {
 			throw nameTaken(request.name());
 		}
-		setCategories(budget, request.categories());
+		setCategories(budget, request.categories(), configurationService.baseCurrency());
 		budgetMapper.update(request, budget);
 		budget.touch();
 		BudgetResponse response = save(budget);
@@ -188,8 +197,11 @@ public class BudgetService {
 	}
 
 	/** Replaces the budget's categories, keeping the rows of those that stay. */
-	private void setCategories(Budget budget, List<BudgetCategoryRequest> requests) {
+	private void setCategories(Budget budget, List<BudgetCategoryRequest> requests, Currency baseCurrency) {
 		Map<Long, Category> categories = loadCategories();
+		// A few global rows: one query for all the categories.
+		Map<String, Currency> currencies = currencyRepository.findAll().stream()
+				.collect(Collectors.toMap(Currency::getCode, Function.identity()));
 		Map<Long, BudgetCategory> current = budget.getCategories().stream()
 				.collect(Collectors.toMap(budgetCategory -> budgetCategory.getCategory().getId(),
 						Function.identity()));
@@ -206,9 +218,34 @@ public class BudgetService {
 				budget.getCategories().add(budgetCategory);
 			}
 			budgetCategory.setType(request.type());
-			// The column's scale (validation allows no more decimals), as when it is read back.
+			budgetCategory.setCurrency(currency(request, currencies));
+			// The columns' scale (validation allows no more decimals), as when they are read back.
 			budgetCategory.setAmount(request.amount().setScale(Decimals.MAX_AMOUNT));
+			budgetCategory.setExchangeRate(exchangeRate(request, baseCurrency).setScale(Decimals.MAX_RATE));
 		}
+	}
+
+	private static Currency currency(BudgetCategoryRequest request, Map<String, Currency> currencies) {
+		Currency currency = currencies.get(request.currencyCode());
+		if (currency == null) {
+			throw new BusinessRuleException("currency.unknown", "Unknown currency: " + request.currencyCode(),
+					Map.of("currencyCode", request.currencyCode()));
+		}
+		return currency;
+	}
+
+	/** 1 in the base currency, whatever was sent; otherwise the client's, which is required. */
+	private static BigDecimal exchangeRate(BudgetCategoryRequest request, Currency baseCurrency) {
+		if (baseCurrency.getCode().equals(request.currencyCode())) {
+			return BigDecimal.ONE;
+		}
+		if (request.exchangeRate() == null) {
+			throw new BusinessRuleException("budget.exchangeRateRequired",
+					"The exchange rate is required for category " + request.categoryId() + " in "
+							+ request.currencyCode(),
+					Map.of("categoryId", request.categoryId(), "currencyCode", request.currencyCode()));
+		}
+		return request.exchangeRate();
 	}
 
 	private static void checkCategories(List<BudgetCategoryRequest> requests, Map<Long, Category> categories,
@@ -241,8 +278,8 @@ public class BudgetService {
 	}
 
 	/** Each category's spending goes to the nearest budgeted one, itself or an ancestor, if any. */
-	private Map<Long, BigDecimal> spentByBudgetedCategory(Budget budget, List<CategorySpending> spending) {
-		Map<Long, Category> categories = loadCategories();
+	private Map<Long, BigDecimal> spentByBudgetedCategory(Budget budget, Map<Long, Category> categories,
+			List<CategorySpending> spending) {
 		Set<Long> budgetedIds = budget.getCategories().stream()
 				.map(budgetCategory -> budgetCategory.getCategory().getId())
 				.collect(Collectors.toSet());
@@ -266,9 +303,45 @@ public class BudgetService {
 		return current == null ? null : current.getId();
 	}
 
+	/** Compares level by level from the root, so the categories of the same parent are together. */
+	private static Comparator<BudgetCategory> byFullName(Map<Long, Category> categories) {
+		return (first, second) -> {
+			List<String> firstNames = names(first, categories);
+			List<String> secondNames = names(second, categories);
+			for (int level = 0; level < Math.min(firstNames.size(), secondNames.size()); level++) {
+				int comparison = NAME_ORDER.compare(firstNames.get(level), secondNames.get(level));
+				if (comparison != 0) {
+					return comparison;
+				}
+			}
+			return Integer.compare(firstNames.size(), secondNames.size());
+		};
+	}
+
+	private static String fullName(BudgetCategory budgetCategory, Map<Long, Category> categories) {
+		return String.join(" > ", names(budgetCategory, categories));
+	}
+
+	/** The names from the root to the category. */
+	private static List<String> names(BudgetCategory budgetCategory, Map<Long, Category> categories) {
+		LinkedList<String> names = new LinkedList<>();
+		Category current = budgetCategory.getCategory();
+		while (current != null) {
+			names.addFirst(current.getName());
+			Category parent = current.getParent();
+			current = parent == null ? null : categories.get(parent.getId());
+		}
+		return names;
+	}
+
 	private Map<Long, Category> loadCategories() {
 		return categoryRepository.findByUserId(currentUser.id()).stream()
 				.collect(Collectors.toMap(Category::getId, Function.identity()));
+	}
+
+	/** The planned amount in the base currency, with all its decimals. */
+	private static BigDecimal planned(BudgetCategory budgetCategory) {
+		return budgetCategory.getAmount().multiply(budgetCategory.getExchangeRate());
 	}
 
 	/** What was spent in the category or, for an {@code INFLOW}, received: the opposite sign. */
@@ -283,7 +356,7 @@ public class BudgetService {
 		if (budget.getCategories().stream().noneMatch(budgetCategory -> budgetCategory.getType() == type)) {
 			return null;
 		}
-		BigDecimal planned = total(budget, type, BudgetCategory::getAmount);
+		BigDecimal planned = total(budget, type, BudgetService::planned);
 		BigDecimal done = total(budget, type, actual);
 		return new BudgetTotalResponse(decimals.roundAmount(planned), decimals.roundAmount(done),
 				decimals.roundAmount(planned.subtract(done)), status(planned, done));
@@ -299,11 +372,12 @@ public class BudgetService {
 	}
 
 	/**
-	 * Converted amounts have more decimals than an amount can be planned with: without the
-	 * rounding, {@code AT} would almost never happen.
+	 * Converted amounts have more decimals than any amount the user writes: without the rounding,
+	 * {@code AT} would almost never happen.
 	 */
 	private static BudgetStatus status(BigDecimal planned, BigDecimal actual) {
-		int comparison = actual.setScale(Decimals.MAX_AMOUNT, RoundingMode.HALF_UP).compareTo(planned);
+		int comparison = actual.setScale(Decimals.MAX_AMOUNT, RoundingMode.HALF_UP)
+				.compareTo(planned.setScale(Decimals.MAX_AMOUNT, RoundingMode.HALF_UP));
 		if (comparison == 0) {
 			return BudgetStatus.AT;
 		}
@@ -315,24 +389,28 @@ public class BudgetService {
 		return toResponse(budgetRepository.saveAndFlush(budget));
 	}
 
-	/** A single budget: the planned amounts exactly as stored, since the client edits them. */
+	/** A single budget: the planned amounts and rates exactly as stored, since the client edits them. */
 	private BudgetResponse toResponse(Budget budget) {
-		return toResponse(budget, UnaryOperator.identity(), configurationService.decimals());
+		return toResponse(budget, loadCategories(), UnaryOperator.identity(), UnaryOperator.identity(),
+				configurationService.decimals());
 	}
 
-	private BudgetResponse toResponse(Budget budget, UnaryOperator<BigDecimal> amount, Decimals decimals) {
+	private BudgetResponse toResponse(Budget budget, Map<Long, Category> allCategories,
+			UnaryOperator<BigDecimal> amount, UnaryOperator<BigDecimal> rate, Decimals decimals) {
 		List<BudgetCategoryResponse> categories = budget.getCategories().stream()
-				.sorted(BY_CATEGORY_NAME)
+				.sorted(byFullName(allCategories))
 				.map(budgetCategory -> budgetMapper.toCategoryResponse(budgetCategory,
-						amount.apply(budgetCategory.getAmount())))
+						fullName(budgetCategory, allCategories),
+						amount.apply(budgetCategory.getAmount()), rate.apply(budgetCategory.getExchangeRate()),
+						decimals.roundAmount(planned(budgetCategory))))
 				.toList();
 		return budgetMapper.toResponse(budget,
-				decimals.roundAmount(total(budget, TransactionType.INFLOW, BudgetCategory::getAmount)),
-				decimals.roundAmount(total(budget, TransactionType.OUTFLOW, BudgetCategory::getAmount)),
-				decimals.roundAmount(balance(budget, BudgetCategory::getAmount)), categories);
+				decimals.roundAmount(total(budget, TransactionType.INFLOW, BudgetService::planned)),
+				decimals.roundAmount(total(budget, TransactionType.OUTFLOW, BudgetService::planned)),
+				decimals.roundAmount(balance(budget, BudgetService::planned)), categories);
 	}
 
-	/** The sum of {@code amount} (planned or actual) in the categories of one type. */
+	/** The sum of {@code amount} (planned or actual, in the base currency) in the categories of one type. */
 	private static BigDecimal total(Budget budget, TransactionType type,
 			Function<BudgetCategory, BigDecimal> amount) {
 		return budget.getCategories().stream()

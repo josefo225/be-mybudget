@@ -37,6 +37,7 @@ import com.shk.mybudget.dto.response.BudgetResponse;
 import com.shk.mybudget.dto.response.BudgetStatus;
 import com.shk.mybudget.dto.response.BudgetTotalResponse;
 import com.shk.mybudget.dto.response.CategorySummaryResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.entity.BudgetPeriod;
 import com.shk.mybudget.entity.TransactionType;
 import com.shk.mybudget.exception.ResourceNotFoundException;
@@ -45,11 +46,13 @@ import com.shk.mybudget.service.BudgetService;
 class BudgetControllerTest {
 
 	private static final CategorySummaryResponse FOOD = new CategorySummaryResponse(5L, "Food");
+	private static final CurrencyResponse USD = new CurrencyResponse("USD", "Dollar", "$");
 	private static final BudgetResponse RESPONSE = new BudgetResponse(1L, "Home", BudgetPeriod.MONTHLY, true, 0,
 			new BigDecimal("0.00"), new BigDecimal("500.00"), new BigDecimal("-500.00"),
-			List.of(new BudgetCategoryResponse(FOOD, TransactionType.OUTFLOW, new BigDecimal("500.0000"))));
+			List.of(new BudgetCategoryResponse(FOOD, "Home > Food", TransactionType.OUTFLOW, USD, new BigDecimal("1.0000"),
+					new BigDecimal("500.000000"), new BigDecimal("500.00"))));
 	private static final List<BudgetCategoryRequest> CATEGORIES = List
-			.of(new BudgetCategoryRequest(5L, TransactionType.OUTFLOW, new BigDecimal("500")));
+			.of(new BudgetCategoryRequest(5L, TransactionType.OUTFLOW, "USD", BigDecimal.ONE, new BigDecimal("500")));
 
 	private BudgetService service;
 	private MockMvc mockMvc;
@@ -91,7 +94,11 @@ class BudgetControllerTest {
 				.andExpect(jsonPath("$.period").value("MONTHLY"))
 				.andExpect(jsonPath("$.categories[0].category.name").value("Food"))
 				.andExpect(jsonPath("$.categories[0].type").value("OUTFLOW"))
-				.andExpect(jsonPath("$.categories[0].amount").value("500.0000"));
+				.andExpect(jsonPath("$.categories[0].fullName").value("Home > Food"))
+				.andExpect(jsonPath("$.categories[0].currency.code").value("USD"))
+				.andExpect(jsonPath("$.categories[0].amount").value("1.0000"))
+				.andExpect(jsonPath("$.categories[0].exchangeRate").value("500.000000"))
+				.andExpect(jsonPath("$.categories[0].baseAmount").value("500.00"));
 	}
 
 	@Test
@@ -112,8 +119,8 @@ class BudgetControllerTest {
 				new BudgetTotalResponse(new BigDecimal("500.00"), new BigDecimal("520.00"), new BigDecimal("-20.00"),
 						BudgetStatus.OVER),
 				new BudgetBalanceResponse(new BigDecimal("-500.00"), new BigDecimal("-520.00")),
-				List.of(new BudgetCategoryProgressResponse(FOOD, TransactionType.OUTFLOW, new BigDecimal("500.00"),
-						new BigDecimal("520.00"), new BigDecimal("-20.00"), BudgetStatus.OVER)));
+				List.of(new BudgetCategoryProgressResponse(FOOD, "Home > Food", TransactionType.OUTFLOW, USD, new BigDecimal("1.00"),
+						new BigDecimal("500.00"), new BigDecimal("520.00"), new BigDecimal("-20.00"), BudgetStatus.OVER)));
 		when(service.progress(1L, start, false)).thenReturn(progress);
 
 		mockMvc.perform(get("/api/v1/budgets/1/progress").param("startDate", "2026-12-15"))
@@ -153,7 +160,9 @@ class BudgetControllerTest {
 
 		mockMvc.perform(post("/api/v1/budgets").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 5, "type": "OUTFLOW", "amount": "500"}]}
+						{"name": "Home", "period": "MONTHLY",
+						 "categories": [{"categoryId": 5, "type": "OUTFLOW", "currencyCode": "USD", "amount": "1",
+						                 "exchangeRate": "500"}]}
 						"""))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.id").value(1));
@@ -178,10 +187,14 @@ class BudgetControllerTest {
 		mockMvc.perform(post("/api/v1/budgets").contentType(MediaType.APPLICATION_JSON)
 				.content("""
 						{"name": "Home", "period": "MONTHLY",
-						 "categories": [{"categoryId": 5, "type": "INFLOW", "amount": "0"}, {"amount": "1.23456"}, null]}
+						 "categories": [{"categoryId": 5, "type": "INFLOW", "currencyCode": "DOLLARS",
+						                 "amount": "0", "exchangeRate": "0"}, {"amount": "1.23456"}, null]}
 						"""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors['categories[0].amount'].code").value("Positive"))
+				.andExpect(jsonPath("$.errors['categories[0].currencyCode'].code").value("Size"))
+				.andExpect(jsonPath("$.errors['categories[0].exchangeRate'].code").value("Positive"))
+				.andExpect(jsonPath("$.errors['categories[1].currencyCode'].code").value("NotBlank"))
 				.andExpect(jsonPath("$.errors['categories[1].categoryId'].code").value("NotNull"))
 				.andExpect(jsonPath("$.errors['categories[1].type'].code").value("NotNull"))
 				.andExpect(jsonPath("$.errors['categories[1].amount'].code").value("Digits"))
@@ -197,7 +210,9 @@ class BudgetControllerTest {
 
 		mockMvc.perform(put("/api/v1/budgets/1").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 5, "type": "OUTFLOW", "amount": "500"}],
+						{"name": "Home", "period": "MONTHLY",
+						 "categories": [{"categoryId": 5, "type": "OUTFLOW", "currencyCode": "USD", "amount": "1",
+						                 "exchangeRate": "500"}],
 						 "version": 0}
 						"""))
 				.andExpect(status().isOk())
@@ -208,7 +223,9 @@ class BudgetControllerTest {
 	void updateWithoutVersionReturns400() throws Exception {
 		mockMvc.perform(put("/api/v1/budgets/1").contentType(MediaType.APPLICATION_JSON)
 				.content("""
-						{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 5, "type": "OUTFLOW", "amount": "500"}]}
+						{"name": "Home", "period": "MONTHLY",
+						 "categories": [{"categoryId": 5, "type": "OUTFLOW", "currencyCode": "USD", "amount": "1",
+						                 "exchangeRate": "500"}]}
 						"""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors.version.code").value("NotNull"));
