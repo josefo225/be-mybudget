@@ -86,9 +86,9 @@ class ReportServiceTest {
 	void everyLevelHasItsOwnTotalWithItsDescendants() {
 		List<CategorySpending> rows = List.of(row(1L, "10"), row(2L, "20"), row(3L, "5"), row(4L, "30"),
 				row(5L, "7"), row(null, "3"));
-		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false)).thenReturn(rows);
+		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false, false)).thenReturn(rows);
 
-		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false);
+		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false, false);
 
 		assertThat(report).isEqualTo(new ExpensesByCategoryResponse(FROM, TO, CRC, new BigDecimal("75.00"),
 				new BigDecimal("3.00"),
@@ -103,9 +103,9 @@ class ReportServiceTest {
 	@Test
 	void parentsOfACategoryWithExpensesAreShownAndTheRestLeftOut() {
 		List<CategorySpending> rows = List.of(row(3L, "5"));
-		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false)).thenReturn(rows);
+		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false, false)).thenReturn(rows);
 
-		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false);
+		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false, false);
 
 		assertThat(report.uncategorized()).isNull();
 		assertThat(report.categories()).extracting(CategoryExpensesResponse::name).containsExactly("Food");
@@ -117,9 +117,9 @@ class ReportServiceTest {
 	@Test
 	void amountsAreAddedBeforeRounding() {
 		List<CategorySpending> rows = List.of(row(1L, "0.004"), row(2L, "0.004"));
-		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false)).thenReturn(rows);
+		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false, false)).thenReturn(rows);
 
-		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false);
+		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false, false);
 
 		assertThat(report.total()).isEqualTo(new BigDecimal("0.01"));
 		assertThat(report.categories().getFirst().spent()).isEqualTo(new BigDecimal("0.01"));
@@ -128,9 +128,9 @@ class ReportServiceTest {
 
 	@Test
 	void withoutExpensesTheTotalIsZero() {
-		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false)).thenReturn(List.of());
+		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false, false)).thenReturn(List.of());
 
-		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false);
+		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, null, false, false);
 
 		assertThat(report.total()).isEqualTo(new BigDecimal("0.00"));
 		assertThat(report.categories()).isEmpty();
@@ -142,17 +142,41 @@ class ReportServiceTest {
 		account.setCurrency(accountCurrency);
 		when(accountRepository.findByIdAndUserId(8L, USER_ID)).thenReturn(Optional.of(account));
 
-		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, 8L, true);
+		ExpensesByCategoryResponse report = service.expensesByCategory(FROM, TO, 8L, true, false);
 
 		assertThat(report.currency()).isEqualTo(USD);
-		verify(transactionRepository).findExpenses(USER_ID, 8L, FROM, TO, true);
+		verify(transactionRepository).findExpenses(USER_ID, 8L, FROM, TO, true, false);
+	}
+
+	@Test
+	void aClosedAccountCanBeAskedForByItsId() {
+		Account account = new Account();
+		account.setCurrency(accountCurrency);
+		account.setActive(false);
+		when(accountRepository.findByIdAndUserId(8L, USER_ID)).thenReturn(Optional.of(account));
+		List<CategorySpending> rows = List.of(row(1L, "10"));
+		when(transactionRepository.findExpenses(USER_ID, 8L, FROM, TO, false, false)).thenReturn(rows);
+
+		assertThat(service.expensesByCategory(FROM, TO, 8L, false, false).total()).isEqualTo(new BigDecimal("10.00"));
+	}
+
+	@Test
+	void closedAccountsCountOnlyWhenAskedFor() {
+		List<CategorySpending> open = List.of(row(1L, "10"));
+		List<CategorySpending> all = List.of(row(1L, "25"));
+		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false, false)).thenReturn(open);
+		when(transactionRepository.findExpenses(USER_ID, null, FROM, TO, false, true)).thenReturn(all);
+
+		assertThat(service.expensesByCategory(FROM, TO, null, false, false).total())
+				.isEqualTo(new BigDecimal("10.00"));
+		assertThat(service.expensesByCategory(FROM, TO, null, false, true).total()).isEqualTo(new BigDecimal("25.00"));
 	}
 
 	@Test
 	void unknownOrOtherUsersAccountThrowsNotFound() {
 		when(accountRepository.findByIdAndUserId(9L, USER_ID)).thenReturn(Optional.empty());
 
-		assertThatThrownBy(() -> service.expensesByCategory(FROM, TO, 9L, false))
+		assertThatThrownBy(() -> service.expensesByCategory(FROM, TO, 9L, false, false))
 				.isInstanceOf(ResourceNotFoundException.class);
 		verifyNoInteractions(transactionRepository);
 	}
@@ -162,7 +186,7 @@ class ReportServiceTest {
 		when(configurationService.baseCurrency())
 				.thenThrow(new BusinessRuleException("configuration.baseCurrencyMissing", "Missing", Map.of()));
 
-		assertThatThrownBy(() -> service.expensesByCategory(FROM, TO, null, false))
+		assertThatThrownBy(() -> service.expensesByCategory(FROM, TO, null, false, false))
 				.isInstanceOf(BusinessRuleException.class);
 		verifyNoInteractions(transactionRepository);
 	}

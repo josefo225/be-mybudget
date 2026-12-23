@@ -3,6 +3,8 @@ package com.shk.mybudget.entity;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
@@ -11,6 +13,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -40,6 +44,12 @@ public class BudgetCategory {
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "category_id", updatable = false)
 	private Category category;
+
+	/** {@code INFLOW} = money to receive, {@code OUTFLOW} = money to spend. */
+	@Enumerated(EnumType.STRING)
+	@JdbcType(PostgreSQLEnumJdbcType.class)
+	@Column(columnDefinition = "transaction_type")
+	private TransactionType type;
 
 	/** Always positive, in the user's base currency. */
 	private BigDecimal amount;
@@ -79,6 +89,14 @@ public class BudgetCategory {
 
 	public void setCategory(Category category) {
 		this.category = category;
+	}
+
+	public TransactionType getType() {
+		return type;
+	}
+
+	public void setType(TransactionType type) {
+		this.type = type;
 	}
 
 	public BigDecimal getAmount() {

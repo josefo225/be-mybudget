@@ -179,15 +179,16 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:8082/api/v1/budgets/1
 # Progress: the week, month or year from startDate (required); includeProjected is false by default
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/budgets/1/progress?startDate=2026-12-01&includeProjected=false"
 
-# Create budget (period: WEEKLY, MONTHLY, YEARLY; at least one category)
+# Create budget (period: WEEKLY, MONTHLY, YEARLY; at least one category;
+# type: INFLOW = money to receive, OUTFLOW = money to spend)
 curl -H "Authorization: Bearer $TOKEN" -X POST http://localhost:8082/api/v1/budgets \
   -H "Content-Type: application/json" \
-  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "amount": "500"}]}'
+  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "type": "OUTFLOW", "amount": "500"}, {"categoryId": 2, "type": "INFLOW", "amount": "2000"}]}'
 
 # Update budget (categories replaces the whole list; send the version you loaded)
 curl -H "Authorization: Bearer $TOKEN" -X PUT http://localhost:8082/api/v1/budgets/1 \
   -H "Content-Type: application/json" \
-  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "amount": "550"}], "version": 0}'
+  -d '{"name": "Home", "period": "MONTHLY", "categories": [{"categoryId": 1, "type": "OUTFLOW", "amount": "550"}], "version": 0}'
 
 # Close (false) or reopen (true)
 curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/budgets/1/active \
@@ -198,9 +199,11 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/bud
 ## Reports
 
 ```bash
-# Expenses by category (dateFrom and dateTo required; accountId optional: without it, all accounts in
-# the base currency; includeProjected is false by default)
+# Expenses by category (dateFrom and dateTo required; accountId optional: without it, all the open
+# accounts in the base currency, and includeInactive=true adds the closed ones; includeProjected is
+# false by default)
 curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&accountId=1&includeProjected=false"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&includeInactive=true"
 ```
 
 ## Recurring transactions

@@ -148,22 +148,27 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   By bank there is no plain `total` (mixed currencies); accounts without a bank are the last
   group (`bank: null`, the UI shows "No bank").
 - **Budgets** (`BudgetService`): amounts are always in the base currency, with no currency column.
+  Each category has a `type`: `INFLOW` (money to receive, e.g. the salary) or `OUTFLOW` (money to
+  spend), and is in a budget only once, whatever the type.
   A budgeted category covers all its descendants, so within one budget a category can't be
   together with one of its ancestors (`budget.categoryOverlap`). Moving a category is never
   blocked by a budget: if it leaves an overlap, spending counts once, in the nearest budgeted
   category, and the budget's next `PUT` must fix it. A new category must be open; one closed later
   stays and counts. `PUT` replaces the whole category list and calls `Budget.touch()`, so the
   version changes even when only the categories do. Progress
-  (`GET /budgets/{id}/progress?startDate=`): from the start date for one week, month or year; spent
-  = `(outflows − inflows) × each transaction's exchangeRate`. `includeProjected` defaults to
-  **`false`** here (unlike balances): spent means it already happened. `UNDER`/`AT`/`OVER`
+  (`GET /budgets/{id}/progress?startDate=`): from the start date for one week, month or year;
+  `actual` = `(outflows − inflows) × each transaction's exchangeRate`, with the opposite sign for an
+  `INFLOW`. Each type has its own total (`null` without categories of it), and `balance` is in − out.
+  `includeProjected` defaults to **`false`** here (unlike balances): actual means it already
+  happened. `UNDER`/`AT`/`OVER` the plan means the same for both types (the UI picks the color), and
   compares with 4 decimals, not with the rounded values shown.
 - **Reports** (`ReportService`): `GET /reports/expenses-by-category?dateFrom=&dateTo=`, **not paged**
   (a tree of the user's categories). Every category at every level has its own `spent` = outflows −
   inflows, its descendants included; the ones without any outflow (e.g. a salary) are left out, and
   expenses without a category go in `uncategorized`. With `accountId`, amounts are in the account's
-  currency (no rate); without it, all accounts in the base currency, with each transaction's
-  `exchangeRate`. Transfers and `INITIAL` never count; `includeProjected` defaults to `false`, as in
+  currency (no rate); without it, all the open accounts in the base currency, with each transaction's
+  `exchangeRate`. `includeInactive=true` adds the closed accounts; one asked for with `accountId`
+  always counts. Budgets always count closed accounts. Transfers and `INITIAL` never count; `includeProjected` defaults to `false`, as in
   budgets. Totals only: the transactions come from `GET /transactions`.
 - **Recurring transactions** (`RecurringTransactionService`): a rule for one account (fixed), never a
   transfer. No scheduler: the user saves each transaction

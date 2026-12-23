@@ -21,13 +21,14 @@ public class ReportController {
 		this.reportService = reportService;
 	}
 
-	/** What was spent in each category between two dates, in one account or in all of them. */
+	/** What was spent in each category between two dates, in one account or in all the open ones. */
 	@GetMapping("/expenses-by-category")
 	ExpensesByCategoryResponse expensesByCategory(
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
 			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
 			@RequestParam(required = false) Long accountId,
-			@RequestParam(defaultValue = "false") boolean includeProjected) {
-		return reportService.expensesByCategory(dateFrom, dateTo, accountId, includeProjected);
+			@RequestParam(defaultValue = "false") boolean includeProjected,
+			@RequestParam(defaultValue = "false") boolean includeInactive) {
+		return reportService.expensesByCategory(dateFrom, dateTo, accountId, includeProjected, includeInactive);
 	}
 }

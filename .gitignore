@@ -40,4 +40,5 @@ out/
 *.xls
 *.xlsx
 *.csv
+*.ods
 *.ofx

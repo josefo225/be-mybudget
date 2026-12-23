@@ -130,7 +130,14 @@ The goal: plan and analyze money on top of the recorded transactions.
       with it, amounts are in the account's currency; without it, all accounts in the base
       currency (each transaction's exchange rate). Spent = outflows − inflows, so refunds lower
       it; categories with only inflows in those dates are left out. Transfers and `INITIAL`
-      transactions never count; `includeProjected=true` adds `PROJECTED`.
+      transactions never count; `includeProjected=true` adds `PROJECTED`. Closed accounts are left out
+      unless `includeInactive=true` or asked for with `accountId` (added with "Budget money in").
+- [x] **Budget money in:** a budget can also plan inflows (e.g. the salary), not only expenses, and
+      its progress compares them with what was received.
+      Decided: each budget category has a `type` (`INFLOW` or `OUTFLOW`, required) and is in the
+      budget only once; received = inflows − outflows; `UNDER`, `AT` and `OVER` mean the same for
+      both types (the UI picks the color); money in and out have separate totals, plus the balance
+      (in − out), planned and actual; a budget can have only money in.
 - [ ] **Remembered texts:** the user saves that a text in the bank's description means a
       transaction (e.g. `UBER EATS` = "Uber Eats", category `Comida > Express`). The import uses it
       to fill in new rows and to match transactions, also `PROJECTED` ones with another amount

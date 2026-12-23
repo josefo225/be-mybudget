@@ -38,8 +38,8 @@ class ReportControllerTest {
 	}
 
 	@Test
-	void defaultsToAllAccountsWithoutProjected() throws Exception {
-		when(service.expensesByCategory(FROM, TO, null, false)).thenReturn(new ExpensesByCategoryResponse(FROM, TO,
+	void defaultsToTheOpenAccountsWithoutProjected() throws Exception {
+		when(service.expensesByCategory(FROM, TO, null, false, false)).thenReturn(new ExpensesByCategoryResponse(FROM, TO,
 				new CurrencyResponse("CRC", "Colón", "₡"), new BigDecimal("75.00"), null,
 				List.of(new CategoryExpensesResponse(1L, "Food", true, new BigDecimal("75.00"), List.of(
 						new CategoryExpensesResponse(2L, "Out", true, new BigDecimal("25.00"), List.of()))))));
@@ -57,10 +57,10 @@ class ReportControllerTest {
 	@Test
 	void passesTheOptionalFilters() throws Exception {
 		mockMvc.perform(get(URL).param("dateFrom", "2026-12-01").param("dateTo", "2026-12-31")
-				.param("accountId", "8").param("includeProjected", "true"))
+				.param("accountId", "8").param("includeProjected", "true").param("includeInactive", "true"))
 				.andExpect(status().isOk());
 
-		verify(service).expensesByCategory(FROM, TO, 8L, true);
+		verify(service).expensesByCategory(FROM, TO, 8L, true, true);
 	}
 
 	@Test
@@ -77,7 +77,7 @@ class ReportControllerTest {
 
 	@Test
 	void unknownAccountReturns404() throws Exception {
-		when(service.expensesByCategory(FROM, TO, 9L, false)).thenThrow(new ResourceNotFoundException("Account", 9L));
+		when(service.expensesByCategory(FROM, TO, 9L, false, false)).thenThrow(new ResourceNotFoundException("Account", 9L));
 
 		mockMvc.perform(get(URL).param("dateFrom", "2026-12-01").param("dateTo", "2026-12-31")
 				.param("accountId", "9"))
