@@ -195,6 +195,14 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/bud
   -d '{"active": false, "version": 1}'
 ```
 
+## Reports
+
+```bash
+# Expenses by category (dateFrom and dateTo required; accountId optional: without it, all accounts in
+# the base currency; includeProjected is false by default)
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31&accountId=1&includeProjected=false"
+```
+
 ## Recurring transactions
 
 Rules to create `PROJECTED` transactions. Nothing is created automatically: save or skip each one.

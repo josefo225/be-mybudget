@@ -36,7 +36,8 @@ without planned (`PROJECTED`) transactions, in each account's own currency. The 
 
 **Not available yet** (don't build screens for these, and don't calculate them in the frontend):
 
-- A total across all accounts, or income and expense totals by period or category (Reports).
+- A total across all accounts, or income totals by period or category (expenses by category are in
+  [Reports](#reports)).
 - Changing the base currency.
 
 ## API basics
@@ -515,6 +516,38 @@ planned amounts and `categories` come sorted by name:
   of them is removed.
 - `name` max 120 characters. `422` codes: `configuration.baseCurrencyMissing` (on create),
   `category.unknown`, `category.inactive` and the `budget.*` codes.
+
+### Reports
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| `GET` | `/reports/expenses-by-category` | — | `dateFrom` and `dateTo` (`YYYY-MM-DD`, required, both included), `accountId` (optional) and `includeProjected` (default **`false`**, as in budgets). Not paged. |
+
+`GET /reports/expenses-by-category?dateFrom=2026-12-01&dateTo=2026-12-31`:
+
+```json
+{ "dateFrom": "2026-12-01", "dateTo": "2026-12-31",
+  "currency": { "code": "CRC", "name": "Costa Rican colón", "symbol": "₡" },
+  "total": "143.00", "uncategorized": "7.00",
+  "categories": [
+    { "id": 5, "name": "Food", "active": true, "spent": "136.00", "children": [
+      { "id": 6, "name": "Restaurants", "active": true, "spent": "35.00", "children": [] } ] } ] }
+```
+
+- **Every category, at every level, has its own `spent`**, which includes its subcategories. Don't
+  add them up: a parent already contains its children, and can be more than their sum (what is
+  recorded directly in it). Amounts are rounded to `amountDecimals` after adding.
+- **Account filter:** with `accountId` the amounts are in that account's currency; without it, they
+  cover all the accounts in the base currency. Always show the `currency` that comes in the response.
+- **`spent`** is outflows − inflows, so a refund lowers it (it can be negative). Transfers and
+  initial balances never count.
+- **Left out:** categories without expenses in those dates, or with only inflows (e.g. a salary).
+  Closed categories with expenses are shown (`active: false`).
+- **`uncategorized`** is a last "No category" row, already in `total`; `null` = don't show it.
+- **To see a category's transactions:** `GET /transactions` with `categoryId` (or
+  `uncategorized=true`), the same dates and `accountId`. That list also has inflows and
+  `PROJECTED` transactions, so it can add up to another amount.
+- Errors: `404 account.notFound`; without `accountId`, `422 configuration.baseCurrencyMissing`.
 
 ### Recurring transactions
 

@@ -158,6 +158,13 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   = `(outflows − inflows) × each transaction's exchangeRate`. `includeProjected` defaults to
   **`false`** here (unlike balances): spent means it already happened. `UNDER`/`AT`/`OVER`
   compares with 4 decimals, not with the rounded values shown.
+- **Reports** (`ReportService`): `GET /reports/expenses-by-category?dateFrom=&dateTo=`, **not paged**
+  (a tree of the user's categories). Every category at every level has its own `spent` = outflows −
+  inflows, its descendants included; the ones without any outflow (e.g. a salary) are left out, and
+  expenses without a category go in `uncategorized`. With `accountId`, amounts are in the account's
+  currency (no rate); without it, all accounts in the base currency, with each transaction's
+  `exchangeRate`. Transfers and `INITIAL` never count; `includeProjected` defaults to `false`, as in
+  budgets. Totals only: the transactions come from `GET /transactions`.
 - **Recurring transactions** (`RecurringTransactionService`): a rule for one account (fixed), never a
   transfer. No scheduler: the user saves each transaction
   (`POST /recurring-transactions/{id}/transactions`, always `PROJECTED`, through
