@@ -147,7 +147,11 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   currency with no rate gives `baseBalance: null` and `baseTotalIncomplete`; never count it as 0.
   By bank there is no plain `total` (mixed currencies); accounts without a bank are the last
   group (`bank: null`, the UI shows "No bank").
-- **Budgets** (`BudgetService`): amounts are always in the base currency, with no currency column.
+- **Budgets** (`BudgetService`): each category is planned in its own currency, with an `exchangeRate` to
+  the base currency that the user writes (1 in the base currency, where a sent value is ignored;
+  required otherwise); it never comes from the transactions. `currencyCode` is always required, so an
+  old client can't turn dollars into colones. Everything is compared and added in the base currency
+  (`amount × exchangeRate`).
   Each category has a `type`: `INFLOW` (money to receive, e.g. the salary) or `OUTFLOW` (money to
   spend), and is in a budget only once, whatever the type.
   A budgeted category covers all its descendants, so within one budget a category can't be

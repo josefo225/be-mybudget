@@ -138,6 +138,12 @@ The goal: plan and analyze money on top of the recorded transactions.
       budget only once; received = inflows − outflows; `UNDER`, `AT` and `OVER` mean the same for
       both types (the UI picks the color); money in and out have separate totals, plus the balance
       (in − out), planned and actual; a budget can have only money in.
+- [x] **Budget in several currencies:** each category of a budget is planned in its own currency
+      (e.g. the gym in dollars, the food in colones); the children of a category can have different
+      ones.
+      Decided: the user writes the exchange rate in the budget (never taken from the transactions, so
+      past periods don't change); it is required for another currency and 1 in the base currency.
+      Everything is compared and added in the base currency.
 - [ ] **Remembered texts:** the user saves that a text in the bank's description means a
       transaction (e.g. `UBER EATS` = "Uber Eats", category `Comida > Express`). The import uses it
       to fill in new rows and to match transactions, also `PROJECTED` ones with another amount
@@ -156,7 +162,7 @@ Testing, monitoring and tooling.
 
 - [ ] **Change base currency:** allow a user to change their base currency (forbidden until
   then: `configuration.alreadySet`) and recalculate the stored exchange rates of all their
-  transactions. A transfer side with `exchangeRate` 0 has no rate (neither account was in the
+  transactions and budget categories. A transfer side with `exchangeRate` 0 has no rate (neither account was in the
   base currency): after the change, a side in the new base currency gets 1. To decide: the rate source (e.g. one conversion rate given by the user at
   the change, or historical rates).
 

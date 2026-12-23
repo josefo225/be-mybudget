@@ -6,7 +6,7 @@ import java.util.List;
 import com.shk.mybudget.entity.BudgetPeriod;
 
 /**
- * A budget with its planned amounts, in the user's base currency.
+ * A budget with its planned amounts. The totals are in the user's base currency.
  *
  * @param totalInflow  sum of the planned amounts to receive
  * @param totalOutflow sum of the planned amounts to spend

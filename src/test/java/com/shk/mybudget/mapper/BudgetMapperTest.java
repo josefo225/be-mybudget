@@ -1,14 +1,16 @@
 package com.shk.mybudget.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mapstruct.factory.Mappers;
 
 import com.shk.mybudget.dto.request.BudgetCategoryRequest;
 import com.shk.mybudget.dto.request.BudgetCreateRequest;
@@ -21,22 +23,35 @@ import com.shk.mybudget.dto.response.BudgetResponse;
 import com.shk.mybudget.dto.response.BudgetStatus;
 import com.shk.mybudget.dto.response.BudgetTotalResponse;
 import com.shk.mybudget.dto.response.CategorySummaryResponse;
+import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.entity.Budget;
 import com.shk.mybudget.entity.BudgetCategory;
 import com.shk.mybudget.entity.BudgetPeriod;
 import com.shk.mybudget.entity.Category;
+import com.shk.mybudget.entity.Currency;
 import com.shk.mybudget.entity.TransactionType;
 
 class BudgetMapperTest {
 
 	private static final CategorySummaryResponse FOOD = new CategorySummaryResponse(5L, "Food");
-	private static final List<BudgetCategoryRequest> REQUESTS = List.of(new BudgetCategoryRequest(9L, TransactionType.OUTFLOW, BigDecimal.TEN));
+	private static final CurrencyResponse USD = new CurrencyResponse("USD", "Dollar", "$");
+	private static final BigDecimal RATE = new BigDecimal("510");
+	private static final List<BudgetCategoryRequest> REQUESTS = List
+			.of(new BudgetCategoryRequest(9L, TransactionType.OUTFLOW, "USD", BigDecimal.TEN, RATE));
 
-	private final BudgetMapper mapper = Mappers.getMapper(BudgetMapper.class);
+	private final Currency currency = new Currency();
+	private final CurrencyMapper currencyMapper = mock(CurrencyMapper.class);
+	private final BudgetMapper mapper = new BudgetMapperImpl(currencyMapper);
+
+	@BeforeEach
+	void setUp() {
+		when(currencyMapper.toResponse(currency)).thenReturn(USD);
+	}
 
 	@Test
 	void toResponseMapsFieldsAndUsesTheGivenTotalsAndCategories() {
-		List<BudgetCategoryResponse> categories = List.of(new BudgetCategoryResponse(FOOD, TransactionType.INFLOW, BigDecimal.TWO));
+		List<BudgetCategoryResponse> categories = List.of(new BudgetCategoryResponse(FOOD, TransactionType.INFLOW,
+				USD, BigDecimal.TWO, RATE, BigDecimal.TEN));
 
 		assertThat(mapper.toResponse(stored(), BigDecimal.TEN, BigDecimal.TWO, BigDecimal.ONE, categories)).isEqualTo(
 				new BudgetResponse(7L, "Home", BudgetPeriod.MONTHLY, false, 4, BigDecimal.TEN, BigDecimal.TWO,
@@ -44,9 +59,10 @@ class BudgetMapperTest {
 	}
 
 	@Test
-	void toCategoryResponseUsesTheGivenAmount() {
-		assertThat(mapper.toCategoryResponse(stored().getCategories().getFirst(), BigDecimal.TWO))
-				.isEqualTo(new BudgetCategoryResponse(FOOD, TransactionType.INFLOW, BigDecimal.TWO));
+	void toCategoryResponseUsesTheGivenNumbers() {
+		assertThat(mapper.toCategoryResponse(stored().getCategories().getFirst(), BigDecimal.TWO, RATE, BigDecimal.TEN))
+				.isEqualTo(new BudgetCategoryResponse(FOOD, TransactionType.INFLOW, USD, BigDecimal.TWO, RATE,
+						BigDecimal.TEN));
 	}
 
 	@Test
@@ -55,10 +71,10 @@ class BudgetMapperTest {
 		LocalDate start = LocalDate.of(2026, 12, 1);
 		LocalDate end = LocalDate.of(2026, 12, 31);
 		BudgetCategoryProgressResponse category = mapper.toCategoryProgress(budget.getCategories().getFirst(),
-				BigDecimal.TEN, BigDecimal.TWO, new BigDecimal("8"), BudgetStatus.UNDER);
+				new BigDecimal("5"), BigDecimal.TEN, BigDecimal.TWO, new BigDecimal("8"), BudgetStatus.UNDER);
 
-		assertThat(category).isEqualTo(new BudgetCategoryProgressResponse(FOOD, TransactionType.INFLOW, BigDecimal.TEN, BigDecimal.TWO,
-				new BigDecimal("8"), BudgetStatus.UNDER));
+		assertThat(category).isEqualTo(new BudgetCategoryProgressResponse(FOOD, TransactionType.INFLOW, USD,
+				new BigDecimal("5"), BigDecimal.TEN, BigDecimal.TWO, new BigDecimal("8"), BudgetStatus.UNDER));
 		BudgetTotalResponse inflow = new BudgetTotalResponse(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.ZERO,
 				BudgetStatus.AT);
 		BudgetBalanceResponse balance = new BudgetBalanceResponse(BigDecimal.TEN, BigDecimal.TEN);
@@ -95,7 +111,7 @@ class BudgetMapperTest {
 				.satisfies(category -> assertThat(category.getCategory().getId()).isEqualTo(5L));
 	}
 
-	private static Budget stored() {
+	private Budget stored() {
 		Category food = new Category();
 		food.setId(5L);
 		food.setName("Food");
@@ -110,7 +126,9 @@ class BudgetMapperTest {
 		budgetCategory.setBudget(budget);
 		budgetCategory.setCategory(food);
 		budgetCategory.setType(TransactionType.INFLOW);
+		budgetCategory.setCurrency(currency);
 		budgetCategory.setAmount(BigDecimal.ONE);
+		budgetCategory.setExchangeRate(BigDecimal.ONE);
 		budget.getCategories().add(budgetCategory);
 		return budget;
 	}

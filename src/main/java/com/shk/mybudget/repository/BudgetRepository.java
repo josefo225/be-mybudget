@@ -23,7 +23,7 @@ import com.shk.mybudget.entity.Budget;
  */
 public interface BudgetRepository extends JpaRepository<Budget, Long>, JpaSpecificationExecutor<Budget> {
 
-	@EntityGraph(attributePaths = "categories.category")
+	@EntityGraph(attributePaths = { "categories.category", "categories.currency" })
 	Optional<Budget> findByIdAndUserId(Long id, UUID userId);
 
 	boolean existsByUserIdAndName(UUID userId, String name);

@@ -51,8 +51,16 @@ public class BudgetCategory {
 	@Column(columnDefinition = "transaction_type")
 	private TransactionType type;
 
-	/** Always positive, in the user's base currency. */
+	/** The currency the amount is planned in. */
+	@ManyToOne(fetch = FetchType.LAZY, optional = false)
+	@JoinColumn(name = "currency_id")
+	private Currency currency;
+
+	/** Always positive, in {@code currency}. */
 	private BigDecimal amount;
+
+	/** Written by the user, to convert the amount to their base currency; 1 when it is that one. */
+	private BigDecimal exchangeRate;
 
 	@Version
 	private long version;
@@ -97,6 +105,22 @@ public class BudgetCategory {
 
 	public void setType(TransactionType type) {
 		this.type = type;
+	}
+
+	public Currency getCurrency() {
+		return currency;
+	}
+
+	public void setCurrency(Currency currency) {
+		this.currency = currency;
+	}
+
+	public BigDecimal getExchangeRate() {
+		return exchangeRate;
+	}
+
+	public void setExchangeRate(BigDecimal exchangeRate) {
+		this.exchangeRate = exchangeRate;
 	}
 
 	public BigDecimal getAmount() {

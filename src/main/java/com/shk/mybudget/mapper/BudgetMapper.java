@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
@@ -21,7 +22,7 @@ import com.shk.mybudget.entity.Budget;
 import com.shk.mybudget.entity.BudgetCategory;
 
 /** The service gives the numbers (rounded or exact) and the categories already mapped and sorted. */
-@Mapper
+@Mapper(uses = CurrencyMapper.class, injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface BudgetMapper {
 
 	@Mapping(target = "categories", source = "categories")
@@ -29,7 +30,9 @@ public interface BudgetMapper {
 			List<BudgetCategoryResponse> categories);
 
 	@Mapping(target = "amount", source = "amount")
-	BudgetCategoryResponse toCategoryResponse(BudgetCategory budgetCategory, BigDecimal amount);
+	@Mapping(target = "exchangeRate", source = "exchangeRate")
+	BudgetCategoryResponse toCategoryResponse(BudgetCategory budgetCategory, BigDecimal amount,
+			BigDecimal exchangeRate, BigDecimal baseAmount);
 
 	@Mapping(target = "inflow", source = "inflow")
 	@Mapping(target = "outflow", source = "outflow")
@@ -39,8 +42,9 @@ public interface BudgetMapper {
 			BudgetTotalResponse inflow, BudgetTotalResponse outflow, BudgetBalanceResponse balance,
 			List<BudgetCategoryProgressResponse> categories);
 
-	BudgetCategoryProgressResponse toCategoryProgress(BudgetCategory budgetCategory, BigDecimal planned,
-			BigDecimal actual, BigDecimal remaining, BudgetStatus status);
+	@Mapping(target = "amount", source = "amount")
+	BudgetCategoryProgressResponse toCategoryProgress(BudgetCategory budgetCategory, BigDecimal amount,
+			BigDecimal planned, BigDecimal actual, BigDecimal remaining, BudgetStatus status);
 
 	/** User, categories and the managed fields are set by the service or JPA. */
 	@Mapping(target = "id", ignore = true)
