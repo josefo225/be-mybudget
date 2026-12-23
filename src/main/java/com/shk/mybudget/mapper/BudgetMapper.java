@@ -31,7 +31,7 @@ public interface BudgetMapper {
 
 	@Mapping(target = "amount", source = "amount")
 	@Mapping(target = "exchangeRate", source = "exchangeRate")
-	BudgetCategoryResponse toCategoryResponse(BudgetCategory budgetCategory, BigDecimal amount,
+	BudgetCategoryResponse toCategoryResponse(BudgetCategory budgetCategory, String fullName, BigDecimal amount,
 			BigDecimal exchangeRate, BigDecimal baseAmount);
 
 	@Mapping(target = "inflow", source = "inflow")
@@ -43,8 +43,8 @@ public interface BudgetMapper {
 			List<BudgetCategoryProgressResponse> categories);
 
 	@Mapping(target = "amount", source = "amount")
-	BudgetCategoryProgressResponse toCategoryProgress(BudgetCategory budgetCategory, BigDecimal amount,
-			BigDecimal planned, BigDecimal actual, BigDecimal remaining, BudgetStatus status);
+	BudgetCategoryProgressResponse toCategoryProgress(BudgetCategory budgetCategory, String fullName,
+			BigDecimal amount, BigDecimal planned, BigDecimal actual, BigDecimal remaining, BudgetStatus status);
 
 	/** User, categories and the managed fields are set by the service or JPA. */
 	@Mapping(target = "id", ignore = true)

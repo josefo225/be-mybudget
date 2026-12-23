@@ -49,7 +49,7 @@ class BudgetControllerTest {
 	private static final CurrencyResponse USD = new CurrencyResponse("USD", "Dollar", "$");
 	private static final BudgetResponse RESPONSE = new BudgetResponse(1L, "Home", BudgetPeriod.MONTHLY, true, 0,
 			new BigDecimal("0.00"), new BigDecimal("500.00"), new BigDecimal("-500.00"),
-			List.of(new BudgetCategoryResponse(FOOD, TransactionType.OUTFLOW, USD, new BigDecimal("1.0000"),
+			List.of(new BudgetCategoryResponse(FOOD, "Home > Food", TransactionType.OUTFLOW, USD, new BigDecimal("1.0000"),
 					new BigDecimal("500.000000"), new BigDecimal("500.00"))));
 	private static final List<BudgetCategoryRequest> CATEGORIES = List
 			.of(new BudgetCategoryRequest(5L, TransactionType.OUTFLOW, "USD", BigDecimal.ONE, new BigDecimal("500")));
@@ -94,6 +94,7 @@ class BudgetControllerTest {
 				.andExpect(jsonPath("$.period").value("MONTHLY"))
 				.andExpect(jsonPath("$.categories[0].category.name").value("Food"))
 				.andExpect(jsonPath("$.categories[0].type").value("OUTFLOW"))
+				.andExpect(jsonPath("$.categories[0].fullName").value("Home > Food"))
 				.andExpect(jsonPath("$.categories[0].currency.code").value("USD"))
 				.andExpect(jsonPath("$.categories[0].amount").value("1.0000"))
 				.andExpect(jsonPath("$.categories[0].exchangeRate").value("500.000000"))
@@ -118,7 +119,7 @@ class BudgetControllerTest {
 				new BudgetTotalResponse(new BigDecimal("500.00"), new BigDecimal("520.00"), new BigDecimal("-20.00"),
 						BudgetStatus.OVER),
 				new BudgetBalanceResponse(new BigDecimal("-500.00"), new BigDecimal("-520.00")),
-				List.of(new BudgetCategoryProgressResponse(FOOD, TransactionType.OUTFLOW, USD, new BigDecimal("1.00"),
+				List.of(new BudgetCategoryProgressResponse(FOOD, "Home > Food", TransactionType.OUTFLOW, USD, new BigDecimal("1.00"),
 						new BigDecimal("500.00"), new BigDecimal("520.00"), new BigDecimal("-20.00"), BudgetStatus.OVER)));
 		when(service.progress(1L, start, false)).thenReturn(progress);
 

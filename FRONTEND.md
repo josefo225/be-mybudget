@@ -479,16 +479,17 @@ Response (`BudgetResponse`). Each category is money to receive (`type` `INFLOW`)
 (`OUTFLOW`), with its `amount` in its own `currency`; `baseAmount` is `amount × exchangeRate`, in the user's
 base currency, always rounded. The totals are in the base currency too: `totalInflow` and `totalOutflow` are the sums of the
 planned amounts, and `balance` is what should be left (in − out, it can be negative). `categories` come
-sorted by name: group them by `type`.
+sorted by `fullName` (the category's name after those of its ancestors), so the ones of the same parent
+are together: show that name, keep the order and group them by `type`. The progress is the same.
 
 ```json
 { "id": 1, "name": "Home", "period": "MONTHLY", "active": true, "version": 0,
   "totalInflow": "900000.0000", "totalOutflow": "20400.0000", "balance": "879600.0000",
   "categories": [
-    { "category": { "id": 5, "name": "Gym" }, "type": "OUTFLOW",
+    { "category": { "id": 5, "name": "Gym" }, "fullName": "Health > Gym", "type": "OUTFLOW",
       "currency": { "code": "USD", "name": "US dollar", "symbol": "$" },
       "amount": "40.0000", "exchangeRate": "510.000000", "baseAmount": "20400.0000" },
-    { "category": { "id": 9, "name": "Salary" }, "type": "INFLOW",
+    { "category": { "id": 9, "name": "Salary" }, "fullName": "Salary", "type": "INFLOW",
       "currency": { "code": "CRC", "name": "Costa Rican colón", "symbol": "₡" },
       "amount": "900000.0000", "exchangeRate": "1.000000", "baseAmount": "900000.0000" } ] }
 ```
@@ -510,10 +511,10 @@ sorted by name: group them by `type`.
   "outflow": { "planned": "20400.0000", "actual": "20000.0000", "remaining": "400.0000", "status": "UNDER" },
   "balance": { "planned": "879600.0000", "actual": "930000.0000" },
   "categories": [
-    { "category": { "id": 5, "name": "Gym" }, "type": "OUTFLOW",
+    { "category": { "id": 5, "name": "Gym" }, "fullName": "Health > Gym", "type": "OUTFLOW",
       "currency": { "code": "USD", "name": "US dollar", "symbol": "$" }, "amount": "40.0000",
       "planned": "20400.0000", "actual": "20000.0000", "remaining": "400.0000", "status": "UNDER" },
-    { "category": { "id": 9, "name": "Salary" }, "type": "INFLOW",
+    { "category": { "id": 9, "name": "Salary" }, "fullName": "Salary", "type": "INFLOW",
       "currency": { "code": "CRC", "name": "Costa Rican colón", "symbol": "₡" }, "amount": "900000.0000",
       "planned": "900000.0000", "actual": "950000.0000", "remaining": "-50000.0000", "status": "OVER" } ] }
 ```

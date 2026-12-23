@@ -107,17 +107,18 @@ class BudgetServiceTest {
 				.thenReturn(List.of(food, out, tips, groceries, car));
 		lenient().when(budgetRepository.save(any())).thenAnswer(call -> call.getArgument(0));
 		lenient().when(budgetRepository.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-		lenient().when(budgetMapper.toCategoryResponse(any(), any(), any(), any())).thenAnswer(
-				call -> new BudgetCategoryResponse(summary(call.getArgument(0)),
-						call.<BudgetCategory>getArgument(0).getType(), currencyResponse(call.getArgument(0)), call.getArgument(1),
-						call.getArgument(2), call.getArgument(3)));
+		lenient().when(budgetMapper.toCategoryResponse(any(), any(), any(), any(), any())).thenAnswer(
+				call -> new BudgetCategoryResponse(summary(call.getArgument(0)), call.getArgument(1),
+						call.<BudgetCategory>getArgument(0).getType(), currencyResponse(call.getArgument(0)),
+						call.getArgument(2), call.getArgument(3), call.getArgument(4)));
 		lenient().when(budgetMapper.toResponse(any(), any(), any(), any(), any())).thenAnswer(
 				call -> new BudgetResponse(1L, "Home", BudgetPeriod.MONTHLY, true, 0, call.getArgument(1), call.getArgument(2), call.getArgument(3),
 				call.getArgument(4)));
-		lenient().when(budgetMapper.toCategoryProgress(any(), any(), any(), any(), any(), any()))
-				.thenAnswer(call -> new BudgetCategoryProgressResponse(summary(call.getArgument(0)),
-						call.<BudgetCategory>getArgument(0).getType(), currencyResponse(call.getArgument(0)), call.getArgument(1),
-						call.getArgument(2), call.getArgument(3), call.getArgument(4), call.getArgument(5)));
+		lenient().when(budgetMapper.toCategoryProgress(any(), any(), any(), any(), any(), any(), any()))
+				.thenAnswer(call -> new BudgetCategoryProgressResponse(summary(call.getArgument(0)), call.getArgument(1),
+						call.<BudgetCategory>getArgument(0).getType(), currencyResponse(call.getArgument(0)),
+						call.getArgument(2), call.getArgument(3), call.getArgument(4), call.getArgument(5),
+						call.getArgument(6)));
 		lenient().when(budgetMapper.toProgress(any(), any(), any(), any(), any(), any(), any()))
 				.thenAnswer(call -> new BudgetProgressResponse(1L, "Home", BudgetPeriod.MONTHLY, call.getArgument(1),
 						call.getArgument(2), call.getArgument(3), call.getArgument(4), call.getArgument(5),
@@ -134,6 +135,36 @@ class BudgetServiceTest {
 		assertThat(response.totalOutflow()).isEqualTo(new BigDecimal("30.01"));
 		assertThat(response.categories()).extracting(row -> row.category().name(), BudgetCategoryResponse::amount)
 				.containsExactly(tuple("Car", new BigDecimal("20.00")), tuple("Food", new BigDecimal("10.01")));
+	}
+
+	/** Level by level, not as one text: the children of "Food" are before those of "Food court". */
+	@Test
+	void categoriesAreSortedByTheirFullName() {
+		Category tea = category(6L, "Tea", food);
+		Category foodCourt = category(7L, "Food court", null);
+		Category bar = category(8L, "Bar", foodCourt);
+		Category water = category(9L, "Água", null);
+		Category bike = category(10L, "bike", null);
+		Category zoo = category(11L, "Zoo", null);
+		when(categoryRepository.findByUserId(USER_ID))
+				.thenReturn(List.of(food, out, tips, groceries, car, tea, foodCourt, bar, water, bike, zoo));
+		stored(budget(Map.of(zoo, "1", tea, "1", bar, "1", car, "1", tips, "1", water, "1", groceries, "1", bike, "1")));
+		String[] expected = { "Água", "bike", "Car", "Food > Groceries", "Food > Out > Tips", "Food > Tea",
+				"Food court > Bar", "Zoo" };
+
+		assertThat(service.get(1L).categories()).extracting(BudgetCategoryResponse::fullName)
+				.containsExactly(expected);
+		assertThat(service.progress(1L, START, false).categories())
+				.extracting(BudgetCategoryProgressResponse::fullName).containsExactly(expected);
+	}
+
+	/** Possible after moving a category under another one of the same budget. */
+	@Test
+	void aParentIsBeforeItsChildren() {
+		stored(budget(Map.of(tips, "1", out, "1", food, "1")));
+
+		assertThat(service.get(1L).categories()).extracting(BudgetCategoryResponse::fullName)
+				.containsExactly("Food", "Food > Out", "Food > Out > Tips");
 	}
 
 	@Test
@@ -170,7 +201,7 @@ class BudgetServiceTest {
 		BudgetProgressResponse progress = service.progress(1L, START, false);
 
 		assertThat(progress.categories()).containsExactly(new BudgetCategoryProgressResponse(
-				new CategorySummaryResponse(1L, "Food"), TransactionType.OUTFLOW, CRC_RESPONSE,
+				new CategorySummaryResponse(1L, "Food"), "Food", TransactionType.OUTFLOW, CRC_RESPONSE,
 				new BigDecimal("100.00"), new BigDecimal("100.00"), new BigDecimal("60.01"),
 				new BigDecimal("40.00"), BudgetStatus.UNDER));
 		assertThat(progress.outflow().actual()).isEqualTo(new BigDecimal("60.01"));
@@ -204,7 +235,7 @@ class BudgetServiceTest {
 		BudgetProgressResponse progress = service.progress(1L, START, false);
 
 		assertThat(progress.categories().getFirst()).isEqualTo(new BudgetCategoryProgressResponse(
-				new CategorySummaryResponse(5L, "Car"), TransactionType.INFLOW, CRC_RESPONSE,
+				new CategorySummaryResponse(5L, "Car"), "Car", TransactionType.INFLOW, CRC_RESPONSE,
 				new BigDecimal("300.00"), new BigDecimal("300.00"), new BigDecimal("350.01"), new BigDecimal("-50.01"), BudgetStatus.OVER));
 		assertThat(progress.inflow()).isEqualTo(new BudgetTotalResponse(new BigDecimal("300.00"),
 				new BigDecimal("350.01"), new BigDecimal("-50.01"), BudgetStatus.OVER));
@@ -255,10 +286,11 @@ class BudgetServiceTest {
 		BudgetProgressResponse progress = service.progress(1L, START, false);
 
 		assertThat(progress.categories()).containsExactly(
-				new BudgetCategoryProgressResponse(new CategorySummaryResponse(4L, "Groceries"),
+				new BudgetCategoryProgressResponse(new CategorySummaryResponse(4L, "Groceries"), "Food > Groceries",
 						TransactionType.OUTFLOW, CRC_RESPONSE, new BigDecimal("1000.00"), new BigDecimal("1000.00"),
 						new BigDecimal("900.00"), new BigDecimal("100.00"), BudgetStatus.UNDER),
-				new BudgetCategoryProgressResponse(new CategorySummaryResponse(2L, "Out"), TransactionType.OUTFLOW,
+				new BudgetCategoryProgressResponse(new CategorySummaryResponse(2L, "Out"), "Food > Out",
+						TransactionType.OUTFLOW,
 						new CurrencyResponse("USD", null, null), new BigDecimal("40.00"), new BigDecimal("20410.20"),
 						new BigDecimal("20410.20"), new BigDecimal("0.00"), BudgetStatus.AT));
 		assertThat(progress.outflow().planned()).isEqualTo(new BigDecimal("21410.20"));

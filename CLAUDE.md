@@ -151,7 +151,8 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   the base currency that the user writes (1 in the base currency, where a sent value is ignored;
   required otherwise); it never comes from the transactions. `currencyCode` is always required, so an
   old client can't turn dollars into colones. Everything is compared and added in the base currency
-  (`amount × exchangeRate`).
+  (`amount × exchangeRate`). The categories come sorted by `fullName` (`Food > Restaurants`), level by
+  level, in the budget and in its progress.
   Each category has a `type`: `INFLOW` (money to receive, e.g. the salary) or `OUTFLOW` (money to
   spend), and is in a budget only once, whatever the type.
   A budgeted category covers all its descendants, so within one budget a category can't be
