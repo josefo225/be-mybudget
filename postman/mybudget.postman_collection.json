@@ -546,6 +546,38 @@
           }
         },
         {
+          "name": "Change status of several",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RECONCILED\",\n  \"transactions\": [\n    { \"id\": {{transactionId}}, \"version\": 0 }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/transactions/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "transactions",
+                "status"
+              ]
+            },
+            "description": "1 to 100 transactions, all or none. One already in the status is left as it is, so a retry is safe. 409 conflict.version and 404 transaction.notFound say which one (args.id); a repeated id returns 422 transaction.repeated."
+          }
+        },
+        {
           "name": "Delete transaction",
           "request": {
             "method": "DELETE",

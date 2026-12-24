@@ -144,6 +144,11 @@ The goal: plan and analyze money on top of the recorded transactions.
       Decided: the user writes the exchange rate in the budget (never taken from the transactions, so
       past periods don't change); it is required for another currency and 1 in the base currency.
       Everything is compared and added in the base currency.
+- [x] **Bulk status change:** `PATCH /transactions/status` gives the same status to several
+      transactions (1 to 100), all or none, each with its version.
+      Decided: one already in that status is left as it is, whatever its version, so a retry is safe
+      without an `Idempotency-Key`; the answer has every transaction sent; a repeated id is a 422;
+      `conflict.version` says which resource changed (`args.id`), for every resource.
 - [ ] **Remembered texts:** the user saves that a text in the bank's description means a
       transaction (e.g. `UBER EATS` = "Uber Eats", category `Comida > Express`). The import uses it
       to fill in new rows and to match transactions, also `PROJECTED` ones with another amount

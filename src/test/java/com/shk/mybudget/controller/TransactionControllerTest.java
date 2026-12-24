@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,15 +26,19 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.shk.mybudget.dto.request.TransactionCreateRequest;
 import com.shk.mybudget.dto.request.TransactionStatusRequest;
 import com.shk.mybudget.dto.request.TransactionUpdateRequest;
+import com.shk.mybudget.dto.request.TransactionVersionRequest;
+import com.shk.mybudget.dto.request.TransactionsStatusRequest;
 import com.shk.mybudget.dto.response.AccountSummaryResponse;
 import com.shk.mybudget.dto.response.CategorySummaryResponse;
 import com.shk.mybudget.dto.response.CurrencyResponse;
 import com.shk.mybudget.dto.response.TransactionResponse;
+import com.shk.mybudget.entity.Transaction;
 import com.shk.mybudget.entity.TransactionStatus;
 import com.shk.mybudget.entity.TransactionType;
 import com.shk.mybudget.exception.ResourceNotFoundException;
@@ -177,6 +182,54 @@ class TransactionControllerTest {
 		mockMvc.perform(patch(PATH + "/7/status").contentType(MediaType.APPLICATION_JSON).content("{}"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.errors.version.code").value("NotNull"));
+	}
+
+	@Test
+	void changeStatusesReturnsTheTransactions() throws Exception {
+		when(service.changeStatuses(new TransactionsStatusRequest(TransactionStatus.RECONCILED,
+				List.of(new TransactionVersionRequest(7L, 2L), new TransactionVersionRequest(8L, 0L)))))
+				.thenReturn(List.of(RESPONSE));
+
+		mockMvc.perform(patch(PATH + "/status").contentType(MediaType.APPLICATION_JSON).content("""
+				{"status":"RECONCILED","transactions":[{"id":7,"version":2},{"id":8,"version":0}]}"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].id").value(7))
+				.andExpect(jsonPath("$[0].amount").value("10.5000"));
+	}
+
+	@Test
+	void changeStatusesWithAnInvalidBodyReturns400() throws Exception {
+		String tooMany = String.join(",", Collections.nCopies(101, "{\"id\":7,\"version\":2}"));
+
+		mockMvc.perform(patch(PATH + "/status").contentType(MediaType.APPLICATION_JSON).content("{}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors.status.code").value("NotNull"))
+				.andExpect(jsonPath("$.errors.transactions.code").value("NotNull"));
+		for (String list : List.of("", tooMany)) {
+			mockMvc.perform(patch(PATH + "/status").contentType(MediaType.APPLICATION_JSON)
+					.content("{\"status\":\"PENDING\",\"transactions\":[" + list + "]}"))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("request.validation"))
+					.andExpect(jsonPath("$.errors.transactions.code").value("Size"))
+					.andExpect(jsonPath("$.errors.transactions.args.max").value(100));
+		}
+		mockMvc.perform(patch(PATH + "/status").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"status\":\"PENDING\",\"transactions\":[{\"id\":7}]}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.errors['transactions[0].version'].code").value("NotNull"));
+		verifyNoInteractions(service);
+	}
+
+	@Test
+	void changeStatusesConflictSaysWhichTransactionChanged() throws Exception {
+		when(service.changeStatuses(any()))
+				.thenThrow(new ObjectOptimisticLockingFailureException(Transaction.class, 7L));
+
+		mockMvc.perform(patch(PATH + "/status").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"status\":\"PENDING\",\"transactions\":[{\"id\":7,\"version\":2}]}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("conflict.version"))
+				.andExpect(jsonPath("$.args.id").value(7));
 	}
 
 	@Test

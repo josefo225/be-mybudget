@@ -65,7 +65,7 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 - **API:** versioned under `/api/v1/...`, thin controllers, business logic in services,
   errors as RFC 9457 Problem Details, pagination with `Pageable`.
 - **Errors:** `ResourceNotFoundException` → 404 (also when the resource belongs to another
-  user), `BusinessRuleException` → 422, optimistic lock conflict → 409. Reuse these; don't
+  user), `BusinessRuleException` → 422, optimistic lock conflict → 409 (with the resource's `id` in `args`). Reuse these; don't
   create new exception types unless a new status is needed. `GlobalExceptionHandler` also
   maps: invalid body → 400 with `errors`, unknown `sort` property → 400, database constraint
   violation → 409 (a safety net: services check unique names first and return 422), any
@@ -110,7 +110,10 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   and reference), `categoryId` includes its descendants, and `uncategorized=true` leaves out
   `INITIAL` ones and transfers, which never have a category. The list leaves out `INITIAL`
   transactions unless `includeInitial=true` together with `accountId` (the account detail);
-  without `accountId` the flag is ignored.
+  without `accountId` the flag is ignored. `PATCH /transactions/status` gives one status to several
+  (at most 100), all or none, with the rules of the single change for each; one already in that status
+  is left as it is, without checking its version or its account, so a retry is safe without an
+  `Idempotency-Key`.
 - **Transfers** (`TransferService`): two linked transactions (`OUTFLOW` and `INFLOW`, each with
   the other's id in `transfer_transaction_id`), created, edited and deleted together through
   `/transfers`; `PUT` and `DELETE /transactions/{id}` refuse them (`transaction.partOfTransfer`).

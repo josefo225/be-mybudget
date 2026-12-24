@@ -2,10 +2,15 @@ package com.shk.mybudget.service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +26,8 @@ import com.shk.mybudget.config.CurrentUser;
 import com.shk.mybudget.dto.request.TransactionCreateRequest;
 import com.shk.mybudget.dto.request.TransactionStatusRequest;
 import com.shk.mybudget.dto.request.TransactionUpdateRequest;
+import com.shk.mybudget.dto.request.TransactionVersionRequest;
+import com.shk.mybudget.dto.request.TransactionsStatusRequest;
 import com.shk.mybudget.dto.response.TransactionResponse;
 import com.shk.mybudget.entity.Account;
 import com.shk.mybudget.entity.Category;
@@ -155,15 +162,52 @@ public class TransactionService {
 		Transaction transaction = find(id);
 		checkVersion(transaction, request.version());
 		checkOpen(transaction.getAccount());
-		if (transaction.getStatus() != request.status() && (transaction.getStatus() == TransactionStatus.INITIAL
-				|| request.status() == TransactionStatus.INITIAL)) {
-			throw new BusinessRuleException("transaction.initialStatusFixed",
-					"A transaction can't change to or from INITIAL", Map.of());
-		}
+		checkInitialFixed(transaction, request.status());
 		transaction.setStatus(request.status());
 		TransactionResponse response = save(transaction);
 		log.info("Transaction status changed: id={}, status={}", id, request.status());
 		return response;
+	}
+
+	/**
+	 * Gives the same status to several transactions, all or none. One that already has it is left
+	 * as it is, whatever its version, so a retry after a lost answer succeeds.
+	 *
+	 * @return all of them, in the request's order
+	 */
+	@Transactional
+	public List<TransactionResponse> changeStatuses(TransactionsStatusRequest request) {
+		Set<Long> ids = new HashSet<>();
+		for (TransactionVersionRequest item : request.transactions()) {
+			if (!ids.add(item.id())) {
+				throw new BusinessRuleException("transaction.repeated",
+						"The transaction is more than once in the request: " + item.id(), Map.of("id", item.id()));
+			}
+		}
+		Map<Long, Transaction> found = transactionRepository.findByIdInAndAccountUserId(ids, currentUser.id())
+				.stream().collect(Collectors.toMap(Transaction::getId, Function.identity()));
+		List<Transaction> transactions = new ArrayList<>();
+		List<Transaction> toChange = new ArrayList<>();
+		for (TransactionVersionRequest item : request.transactions()) {
+			Transaction transaction = found.get(item.id());
+			if (transaction == null) {
+				throw new ResourceNotFoundException("Transaction", item.id());
+			}
+			transactions.add(transaction);
+			if (transaction.getStatus() != request.status()) {
+				checkVersion(transaction, item.version());
+				checkOpen(transaction.getAccount());
+				checkInitialFixed(transaction, request.status());
+				toChange.add(transaction);
+			}
+		}
+		toChange.forEach(transaction -> transaction.setStatus(request.status()));
+		// Flushes so the response carries the new versions.
+		transactionRepository.saveAllAndFlush(toChange);
+		log.info("Transaction statuses changed: ids={}, status={}",
+				toChange.stream().map(Transaction::getId).toList(), request.status());
+		Decimals decimals = configurationService.decimals();
+		return transactions.stream().map(transaction -> toResponse(transaction, decimals)).toList();
 	}
 
 	@Transactional
@@ -191,6 +235,14 @@ public class TransactionService {
 		if (transaction.getTransferTransactionId() != null) {
 			throw new BusinessRuleException("transaction.partOfTransfer",
 					"The transaction is part of a transfer: edit or delete the transfer", Map.of());
+		}
+	}
+
+	private static void checkInitialFixed(Transaction transaction, TransactionStatus newStatus) {
+		if (transaction.getStatus() != newStatus && (transaction.getStatus() == TransactionStatus.INITIAL
+				|| newStatus == TransactionStatus.INITIAL)) {
+			throw new BusinessRuleException("transaction.initialStatusFixed",
+					"A transaction can't change to or from INITIAL", Map.of());
 		}
 	}
 
@@ -268,8 +320,12 @@ public class TransactionService {
 
 	/** A single transaction: amount and rate exactly as stored, since the client edits them. */
 	public TransactionResponse toResponse(Transaction transaction) {
+		return toResponse(transaction, configurationService.decimals());
+	}
+
+	private TransactionResponse toResponse(Transaction transaction, Decimals decimals) {
 		return transactionMapper.toResponse(transaction, transaction.getAmount(), transaction.getExchangeRate(),
-				baseAmount(transaction, configurationService.decimals()));
+				baseAmount(transaction, decimals));
 	}
 
 	private static BigDecimal baseAmount(Transaction transaction, Decimals decimals) {

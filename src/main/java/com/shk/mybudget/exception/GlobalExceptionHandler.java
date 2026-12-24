@@ -67,12 +67,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return problem(HttpStatus.UNPROCESSABLE_CONTENT, ex.getMessage(), ex.getCode(), ex.getArgs());
 	}
 
+	/** {@code args.id} says which resource changed, when it is known (a request can have several). */
 	@ExceptionHandler(ObjectOptimisticLockingFailureException.class)
 	ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
 		// The message only names the entity class and its id.
 		log.warn("Version conflict: {}", ex.getMessage());
 		return problem(HttpStatus.CONFLICT, "The resource was modified by another request. Reload it and try again.",
-				"conflict.version", Map.of());
+				"conflict.version", ex.getIdentifier() == null ? Map.of() : Map.of("id", ex.getIdentifier()));
 	}
 
 	/**
