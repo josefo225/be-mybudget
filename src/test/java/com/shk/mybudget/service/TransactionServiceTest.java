@@ -38,6 +38,8 @@ import com.shk.mybudget.config.CurrentUser;
 import com.shk.mybudget.dto.request.TransactionCreateRequest;
 import com.shk.mybudget.dto.request.TransactionStatusRequest;
 import com.shk.mybudget.dto.request.TransactionUpdateRequest;
+import com.shk.mybudget.dto.request.TransactionVersionRequest;
+import com.shk.mybudget.dto.request.TransactionsStatusRequest;
 import com.shk.mybudget.dto.response.TransactionResponse;
 import com.shk.mybudget.entity.Account;
 import com.shk.mybudget.entity.Category;
@@ -343,6 +345,90 @@ class TransactionServiceTest {
 		assertThat(transaction.getStatus()).isEqualTo(TransactionStatus.PENDING);
 	}
 
+	// --- change several statuses ---
+
+	@Test
+	void changeStatusesChangesAllAndReturnsThemInTheRequestOrder() {
+		Transaction first = transaction(1L, TransactionStatus.PENDING);
+		Transaction second = transaction(2L, TransactionStatus.PROJECTED);
+		second.setAmount(new BigDecimal("5.0000"));
+		givenAllStored(first, second);
+
+		List<TransactionResponse> responses = service
+				.changeStatuses(statusesRequest(TransactionStatus.RECONCILED, version(2L, 3L), version(1L, 3L)));
+
+		assertThat(responses).extracting(TransactionResponse::amount)
+				.containsExactly(new BigDecimal("5.0000"), new BigDecimal("10.1250"));
+		assertThat(first.getStatus()).isEqualTo(TransactionStatus.RECONCILED);
+		assertThat(second.getStatus()).isEqualTo(TransactionStatus.RECONCILED);
+		verify(transactionRepository).saveAllAndFlush(List.of(second, first));
+	}
+
+	@Test
+	void changeStatusesLeavesTheOnesAlreadyInTheStatusEvenWithAnOldVersionOrAClosedAccount() {
+		Transaction done = transaction(1L, TransactionStatus.RECONCILED);
+		done.getAccount().setActive(false);
+		givenAllStored(done);
+
+		assertThat(service.changeStatuses(statusesRequest(TransactionStatus.RECONCILED, version(1L, 2L)))).hasSize(1);
+		verify(transactionRepository).saveAllAndFlush(List.of());
+	}
+
+	@Test
+	void changeStatusesWithAStaleVersionChangesNone() {
+		Transaction first = transaction(1L, TransactionStatus.PENDING);
+		givenAllStored(first, transaction(2L, TransactionStatus.PENDING));
+
+		assertThatThrownBy(() -> service
+				.changeStatuses(statusesRequest(TransactionStatus.RECONCILED, version(1L, 3L), version(2L, 2L))))
+				.isInstanceOfSatisfying(ObjectOptimisticLockingFailureException.class,
+						ex -> assertThat(ex.getIdentifier()).isEqualTo(2L));
+		assertNoneChanged(first);
+	}
+
+	@Test
+	void changeStatusesWithAnUnknownOrOtherUsersTransactionChangesNone() {
+		Transaction first = transaction(1L, TransactionStatus.PENDING);
+		givenAllStored(first);
+
+		assertThatThrownBy(() -> service
+				.changeStatuses(statusesRequest(TransactionStatus.RECONCILED, version(1L, 3L), version(2L, 0L))))
+				.isInstanceOfSatisfying(ResourceNotFoundException.class,
+						ex -> assertThat(ex.getArgs()).containsEntry("id", 2L));
+		assertNoneChanged(first);
+	}
+
+	@Test
+	void changeStatusesInAClosedAccountChangesNone() {
+		Transaction first = transaction(1L, TransactionStatus.PENDING);
+		Transaction closed = transaction(2L, TransactionStatus.PENDING);
+		closed.getAccount().setActive(false);
+		givenAllStored(first, closed);
+
+		assertRejected("account.inactive", () -> service
+				.changeStatuses(statusesRequest(TransactionStatus.RECONCILED, version(1L, 3L), version(2L, 3L))));
+		assertNoneChanged(first);
+	}
+
+	@Test
+	void changeStatusesToOrFromInitialChangesNone() {
+		Transaction first = transaction(1L, TransactionStatus.PENDING);
+		givenAllStored(first, transaction(2L, TransactionStatus.INITIAL));
+
+		assertRejected("transaction.initialStatusFixed", () -> service
+				.changeStatuses(statusesRequest(TransactionStatus.RECONCILED, version(1L, 3L), version(2L, 3L))));
+		assertRejected("transaction.initialStatusFixed", () -> service
+				.changeStatuses(statusesRequest(TransactionStatus.INITIAL, version(1L, 3L), version(2L, 3L))));
+		assertNoneChanged(first);
+	}
+
+	@Test
+	void changeStatusesWithARepeatedTransactionIsRejected() {
+		assertRejected("transaction.repeated", () -> service
+				.changeStatuses(statusesRequest(TransactionStatus.RECONCILED, version(1L, 3L), version(1L, 2L))));
+		verifyNoInteractions(transactionRepository);
+	}
+
 	// --- delete ---
 
 	@Test
@@ -373,6 +459,24 @@ class TransactionServiceTest {
 		return transaction;
 	}
 
+	private void givenAllStored(Transaction... transactions) {
+		when(transactionRepository.findByIdInAndAccountUserId(any(), eq(USER_ID))).thenReturn(List.of(transactions));
+	}
+
+	private void assertNoneChanged(Transaction pending) {
+		assertThat(pending.getStatus()).isEqualTo(TransactionStatus.PENDING);
+		verify(transactionRepository, never()).saveAllAndFlush(any());
+	}
+
+	private static TransactionsStatusRequest statusesRequest(TransactionStatus status,
+			TransactionVersionRequest... transactions) {
+		return new TransactionsStatusRequest(status, List.of(transactions));
+	}
+
+	private static TransactionVersionRequest version(Long id, Long version) {
+		return new TransactionVersionRequest(id, version);
+	}
+
 	private Transaction givenMapped(TransactionCreateRequest request) {
 		Transaction mapped = new Transaction();
 		mapped.setAmount(request.amount());
@@ -400,6 +504,12 @@ class TransactionServiceTest {
 		transaction.setStatus(status);
 		transaction.setAmount(new BigDecimal("10.1250"));
 		transaction.setExchangeRate(new BigDecimal("2.000000"));
+		return transaction;
+	}
+
+	private static Transaction transaction(Long id, TransactionStatus status) {
+		Transaction transaction = transaction(status);
+		transaction.setId(id);
 		return transaction;
 	}
 

@@ -137,6 +137,11 @@ curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/tra
   -H "Content-Type: application/json" \
   -d '{"status": "RECONCILED", "version": 1}'
 
+# Change the status of several (1 to 100), all or none; safe to retry with the same body
+curl -H "Authorization: Bearer $TOKEN" -X PATCH http://localhost:8082/api/v1/transactions/status \
+  -H "Content-Type: application/json" \
+  -d '{"status": "RECONCILED", "transactions": [{"id": 1, "version": 1}, {"id": 2, "version": 0}]}'
+
 # Delete (permanent)
 curl -H "Authorization: Bearer $TOKEN" -X DELETE http://localhost:8082/api/v1/transactions/1
 ```

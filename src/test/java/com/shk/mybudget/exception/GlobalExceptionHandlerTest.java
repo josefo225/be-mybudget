@@ -84,7 +84,15 @@ class GlobalExceptionHandlerTest {
 
 		assertThat(problem.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
 		assertThat(problem.getDetail()).isEqualTo("The resource was modified by another request. Reload it and try again.");
-		assertThat(problem.getProperties()).containsEntry("code", "conflict.version");
+		assertThat(problem.getProperties()).containsEntry("code", "conflict.version").doesNotContainKey("args");
+	}
+
+	@Test
+	void optimisticLockSaysWhichResourceChanged() {
+		ProblemDetail problem = handler
+				.handleOptimisticLock(new ObjectOptimisticLockingFailureException(Object.class, 5L));
+
+		assertThat(problem.getProperties()).containsEntry("args", Map.of("id", 5L));
 	}
 
 	@Test

@@ -1,6 +1,7 @@
 package com.shk.mybudget.controller;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.shk.mybudget.dto.request.TransactionCreateRequest;
 import com.shk.mybudget.dto.request.TransactionStatusRequest;
 import com.shk.mybudget.dto.request.TransactionUpdateRequest;
+import com.shk.mybudget.dto.request.TransactionsStatusRequest;
 import com.shk.mybudget.dto.response.TransactionResponse;
 import com.shk.mybudget.entity.TransactionStatus;
 import com.shk.mybudget.entity.TransactionType;
@@ -77,6 +79,11 @@ public class TransactionController {
 	@PatchMapping("/{id}/status")
 	TransactionResponse changeStatus(@PathVariable Long id, @Valid @RequestBody TransactionStatusRequest request) {
 		return transactionService.changeStatus(id, request);
+	}
+
+	@PatchMapping("/status")
+	List<TransactionResponse> changeStatuses(@Valid @RequestBody TransactionsStatusRequest request) {
+		return transactionService.changeStatuses(request);
 	}
 
 	@DeleteMapping("/{id}")

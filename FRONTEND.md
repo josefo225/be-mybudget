@@ -135,6 +135,7 @@ and its limits, to show next to the field:
 | `transaction.initialExists` | 422 | `accountId` | The account already has an initial balance |
 | `transaction.initialCategory` | 422 | — | An initial balance can't have a category |
 | `transaction.initialStatusFixed` | 422 | — | A transaction can't change to or from `INITIAL` |
+| `transaction.repeated` | 422 | `id` | The transaction is more than once in the bulk status change |
 | `transaction.reconciled` | 422 | — | A reconciled transaction can't be edited or deleted; change its status first |
 | `transaction.partOfTransfer` | 422 | — | Edit or delete the transfer, not one of its transactions |
 | `transfer.notFound` | 404 | `id` | Transfer doesn't exist, belongs to another user, or the id is a normal transaction |
@@ -172,7 +173,7 @@ and its limits, to show next to the field:
 | `configuration.alreadySet` | 422 | `name` | The setting is already set. Change it with `PUT`, except the base currency, which can't be changed |
 | `configuration.invalidValue` | 422 | `name`, `min`, `max` | The value must be a whole number between `min` and `max` |
 | `configuration.baseCurrencyMissing` | 422 | — | The user hasn't set the base currency yet (signup not finished); ask for it |
-| `conflict.version` | 409 | — | Changed by someone else; reload and retry |
+| `conflict.version` | 409 | `id` (when known) | Changed by someone else; reload and retry. `id` is the resource that changed: in a bulk change, the first one found |
 | `conflict.data` | 409 | — | Conflicts with existing data; reload and retry |
 | `server.error` | 500 | — | Unexpected error (also when the backend can't reach gatekeeper to check a token) |
 
@@ -185,7 +186,7 @@ Not-found codes always follow `<resource>.notFound` with `args.id`.
 | `NotBlank` | — | Required text, can't be empty |
 | `NotNull` | — | Required value |
 | `NotEmpty` | — | The list needs at least one element |
-| `Size` | `min`, `max` | Text length between `min` and `max` |
+| `Size` | `min`, `max` | Text length, or number of elements of a list, between `min` and `max` |
 | `Positive` | — | Must be greater than 0 |
 | `Digits` | `integer`, `fraction` | At most `integer` digits before the decimal point and `fraction` after it |
 
@@ -399,6 +400,7 @@ it has a value, edit and delete through [Transfers](#transfers).
 | `POST` | `/transactions` | `{ accountId, date, description, type, amount, exchangeRate?, categoryId?, status, bankDate?, bankReference?, bankDescription? }` | `201`. Needs the `Idempotency-Key` header. |
 | `PUT` | `/transactions/{id}` | `{ date, description, type, amount, exchangeRate?, categoryId?, bankDate?, bankReference?, bankDescription?, version }` | Send all fields: a missing optional field is cleared. The account can't change (delete and create again); the status has its own endpoint. |
 | `PATCH` | `/transactions/{id}/status` | `{ status, version }` | Changes the status, also from `RECONCILED` back to `PENDING`. |
+| `PATCH` | `/transactions/status` | `{ status, transactions: [{ id, version }] }` | Changes the status of 1 to 100 transactions, **all or none**. Returns an array of `TransactionResponse`. See *Bulk status change*. |
 | `DELETE` | `/transactions/{id}` | — | `204`. **Permanent**: ask the user to confirm. |
 
 - **Exchange rate:** show the field, as required, only when the account's currency isn't the base
@@ -407,6 +409,16 @@ it has a value, edit and delete through [Transfers](#transfers).
   `INFLOW`; a card's debt is an `OUTFLOW`. The list hides it by default: only the account
   detail shows it, with `accountId` and `includeInitial=true` (without `accountId` the flag is
   ignored). It still counts in the balance, and `GET /transactions/{id}` returns it.
+- **Bulk status change:** one target status for all, with the same rules as the single change for each
+  one (never to or from `INITIAL`, not in a closed account, each side of a transfer on its own). If
+  one fails, none change, and the error is about the first one that fails.
+  - The answer has **every** transaction sent, in the same order, with its current version and exact
+    numbers (not rounded as in the list).
+  - One already in the target status is left as it is, with no error, even if its version is old. So
+    a retry after a lost answer is safe: send the same body again, without an `Idempotency-Key`.
+  - Errors: `409 conflict.version` and `404 transaction.notFound` with `args.id`; `422
+    transaction.repeated` with `args.id` when an id is sent twice; `400 request.validation` with
+    `Size` on `transactions` when the list is empty or has more than 100.
 - **Category:** offer only open ones. A transaction keeps a category that was closed later, so
   show it in the edit form even if it isn't in the picker.
 - `description` max 255 characters, `bankReference` 120, `bankDescription` 255 (blank bank fields

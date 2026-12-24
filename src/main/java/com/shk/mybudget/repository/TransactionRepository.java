@@ -30,6 +30,9 @@ public interface TransactionRepository
 	@EntityGraph(attributePaths = { "account.currency", "category" })
 	Optional<Transaction> findByIdAndAccountUserId(Long id, UUID userId);
 
+	@EntityGraph(attributePaths = { "account.currency", "category" })
+	List<Transaction> findByIdInAndAccountUserId(Collection<Long> ids, UUID userId);
+
 	/** The caller has already checked that the account belongs to the user. */
 	@EntityGraph(attributePaths = { "account.currency", "category" })
 	Optional<Transaction> findByAccountIdAndIdempotencyKey(Long accountId, UUID idempotencyKey);
