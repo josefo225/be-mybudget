@@ -149,10 +149,26 @@ The goal: plan and analyze money on top of the recorded transactions.
       Decided: one already in that status is left as it is, whatever its version, so a retry is safe
       without an `Idempotency-Key`; the answer has every transaction sent; a repeated id is a 422;
       `conflict.version` says which resource changed (`args.id`), for every resource.
-- [ ] **Remembered texts:** the user saves that a text in the bank's description means a
-      transaction (e.g. `UBER EATS` = "Uber Eats", category `Comida > Express`). The import uses it
-      to fill in new rows and to match transactions, also `PROJECTED` ones with another amount
-      (which take the bank's). New table `import_rule`, with its CRUD.
+- [ ] **Automatic tests on GitHub and repository page** (started, then paused by the owner on
+      2026-12-29): GitHub runs the tests on every pull request and on every change in `main`,
+      and the repository's page says what the project is, because it is part of the owner's
+      portfolio.
+      - **Done so far:** `.github/workflows/tests.yml` was written on 2026-12-29. It has never
+        run on GitHub. It runs `bash gradlew test`, not `./gradlew`: `gradlew` is not marked as
+        executable in git, so `./gradlew` fails on Linux.
+      - **Result:** All 384 tests passed in a clean Linux container.
+      - **To continue:** use a new branch from an updated `main`, check the latest versions of
+        the `actions/…` in the file, open the PR and check that the tests pass there. Then mark
+        this feature `[x]`.
+      - **GitHub page:** the repository `be-mybudget` has no description or topics. Proposed
+        ones, not approved or published yet. Description: "Personal finance REST API: accounts
+        in several currencies, transactions, budgets, reports and bank imports. Java and Spring
+        Boot." Topics: java, spring-boot, rest-api, postgresql, personal-finance, budgeting,
+        oauth2, openapi, docker.
+      - **Costs:** free while the repository is public and uses the standard machine
+        (`ubuntu-latest`). The larger machines are always paid. Don't save files from the tests,
+        because the storage can cost money.
+
 
 ## Phase 3 — the rest
 
@@ -160,14 +176,14 @@ Testing, monitoring and tooling.
 
 - [ ] **Integration tests:** test the whole system against a real PostgreSQL with
       Testcontainers (needs Docker), loading `sql/script.sql`. Implemented later.
+
 - [ ] **Monitoring dashboards:** Prometheus and Grafana containers in `compose.yaml`
       (Prometheus scrapes `http://host:8092/actuator/prometheus`), with graphs of requests per
-      endpoint, average duration (`rate(sum) / rate(count)`), p95/p99 from the histogram, and
-      errors by status.
-
-- [ ] **Change base currency:** allow a user to change their base currency (forbidden until
-  then: `configuration.alreadySet`) and recalculate the stored exchange rates of all their
-  transactions and budget categories. A transfer side with `exchangeRate` 0 has no rate (neither account was in the
-  base currency): after the change, a side in the new base currency gets 1. To decide: the rate source (e.g. one conversion rate given by the user at
+source (e.g. one conversion rate given by the user at
   the change, or historical rates).
+
+- [ ] **Remembered texts:** the user saves that a text in the bank's description means a
+  transaction (e.g. `UBER EATS` = "Uber Eats", category `Comida > Express`). The import uses it
+  to fill in new rows and to match transactions, also `PROJECTED` ones with another amount
+  (which take the bank's). New table `import_rule`, with its CRUD.
 

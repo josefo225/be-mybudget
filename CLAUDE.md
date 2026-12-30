@@ -16,9 +16,23 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
 
 ## Working rules
 
+- **Exceptions to the rules.** When Claude considers it necessary, it can propose an exception to
+  any rule in this file, but it always asks the user first, explains why, and waits for the
+  answer. No rule can be skipped with only a warning.
+- **Only this repository.** Never work in another repository or project than the one the session
+  has open: no file changes, no branches, no git. Reading the others and running them locally is
+  fine. The only place outside to write in is the workspace guide (next rule).
+- **Important decisions are stored in the workspace guide.** When a decision matters for the
+  future, add one line to `../../claude/decisions.md` (date, project, decision, why), and keep
+  the detail here.
 - **Approval before any file change.** Before creating or modifying any file, describe what
   will be done. For several changes, give a numbered task list. Implement only after the user
   approves it. Unrelated or additional changes found along the way need a new approval.
+
+- **Libraries and tools go in the plan.** While planning a feature, look for libraries, packages
+  or tools that can help, and propose the useful ones in the plan (what for, and why it is better
+  than doing without it). Never propose or add one during the execution: if one turns out to be
+  needed, stop and go back to the plan with the user.
 
 - **One branch per feature.** Never work on `main`. Before starting a new feature, check
   whether `main` has changes to pull from `origin`; if it does, ask the user before pulling.
@@ -31,6 +45,7 @@ Personal finance REST API (Java 25, Spring Boot 4, Gradle with version catalog, 
   - Push only what the user has committed; if there are uncommitted changes, warn before pushing.
   - Never force-push and never push to `main`; only feature branches.
   - Create PRs against `main` with a summary and test plan. Never merge them.
+  - When the work of the plan is complete, suggest a short commit message.
 
 - **Frontend notes.** When a decision or hint affects the frontend (API contract, headers,
   errors, domain rules the UI must follow), add it to [FRONTEND.md](FRONTEND.md) in the same
