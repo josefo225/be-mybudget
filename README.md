@@ -1,6 +1,6 @@
 # mybudget — backend
 
-[![Tests](https://github.com/josefo225/be-mybudget/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/josefo225/be-mybudget/actions/workflows/tests.yml)
+[![Tests](https://github.com/josefo225/mybudget-be/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/josefo225/mybudget-be/actions/workflows/tests.yml)
 
 Personal finance REST API: accounts, categories, transactions, budgets and reports. Users and
 login live in **gatekeeper**, a separate identity service.
@@ -10,6 +10,23 @@ Java 25, Spring Boot 4, Gradle, PostgreSQL.
 - [FEATURES.md](FEATURES.md): what is done and what comes next, by phase.
 - [FRONTEND.md](FRONTEND.md): the API's contract and rules for the frontend.
 - [CLAUDE.md](CLAUDE.md): the project's decisions and working rules.
+- [mybudget-ui](https://github.com/josefo225/mybudget-ui): the web app that uses this API.
+
+## Highlights
+
+- **Several currencies:** each account has its own currency, and totals are converted to the user's.
+  Money uses exact decimals, never floating point.
+- **Balances are never stored:** they are always calculated from the transactions.
+- **Transfers in one step:** both sides are created, edited and deleted together, and never count as
+  spending.
+- **Safe retries and edits:** repeating a request never duplicates a transaction, and an old copy never
+  overwrites a newer change.
+- **Bank imports:** a preview first, then all the rows or none. Rows already imported are recognized.
+- **Private by user:** login through [gatekeeper](https://github.com/josefo225/gatekeeper) (OAuth 2.1), and
+  each user only reaches their own data.
+- **Tested:** 350+ unit tests, run by GitHub on every pull request.
+
+![The accounts in mybudget's web app, grouped by bank, with invented data](docs/web-app.png)
 
 ## Run locally
 

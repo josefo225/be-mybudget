@@ -156,6 +156,9 @@ The goal: plan and analyze money on top of the recorded transactions.
       Decided: a failed test doesn't block the merge, it only shows; no files are saved from the
       tests, because the storage can cost money (the log shows each failure's full message);
       `bash gradlew`, because `gradlew` isn't marked as executable in git.
+- [x] **Portfolio README:** a *Highlights* section, a screenshot of the web app with invented data, and
+      the tests badge with the repository's new name (`mybudget-be`, before `be-mybudget`).
+      Decided: `name: be-mybudget` in `compose.yaml` stays, because the local database depends on it.
 
 ## Phase 3 — the rest
 
