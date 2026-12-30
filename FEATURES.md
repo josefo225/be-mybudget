@@ -149,26 +149,13 @@ The goal: plan and analyze money on top of the recorded transactions.
       Decided: one already in that status is left as it is, whatever its version, so a retry is safe
       without an `Idempotency-Key`; the answer has every transaction sent; a repeated id is a 422;
       `conflict.version` says which resource changed (`args.id`), for every resource.
-- [ ] **Automatic tests on GitHub and repository page** (started, then paused by the owner on
-      2026-12-29): GitHub runs the tests on every pull request and on every change in `main`,
-      and the repository's page says what the project is, because it is part of the owner's
-      portfolio.
-      - **Done so far:** `.github/workflows/tests.yml` was written on 2026-12-29. It has never
-        run on GitHub. It runs `bash gradlew test`, not `./gradlew`: `gradlew` is not marked as
-        executable in git, so `./gradlew` fails on Linux.
-      - **Result:** All 384 tests passed in a clean Linux container.
-      - **To continue:** use a new branch from an updated `main`, check the latest versions of
-        the `actions/…` in the file, open the PR and check that the tests pass there. Then mark
-        this feature `[x]`.
-      - **GitHub page:** the repository `be-mybudget` has no description or topics. Proposed
-        ones, not approved or published yet. Description: "Personal finance REST API: accounts
-        in several currencies, transactions, budgets, reports and bank imports. Java and Spring
-        Boot." Topics: java, spring-boot, rest-api, postgresql, personal-finance, budgeting,
-        oauth2, openapi, docker.
-      - **Costs:** free while the repository is public and uses the standard machine
-        (`ubuntu-latest`). The larger machines are always paid. Don't save files from the tests,
-        because the storage can cost money.
-
+- [x] **Automatic tests on GitHub and repository page:** GitHub runs the unit tests on every pull
+      request and on every change in `main` (`.github/workflows/tests.yml`), and the README shows
+      the result on `main`. The repository's page has a description and topics, because it is part
+      of the owner's portfolio.
+      Decided: a failed test doesn't block the merge, it only shows; no files are saved from the
+      tests, because the storage can cost money (the log shows each failure's full message);
+      `bash gradlew`, because `gradlew` isn't marked as executable in git.
 
 ## Phase 3 — the rest
 

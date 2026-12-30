@@ -1,5 +1,7 @@
 # mybudget — backend
 
+[![Tests](https://github.com/josefo225/be-mybudget/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/josefo225/be-mybudget/actions/workflows/tests.yml)
+
 Personal finance REST API: accounts, categories, transactions, budgets and reports. Users and
 login live in **gatekeeper**, a separate identity service.
 
